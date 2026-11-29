@@ -477,7 +477,7 @@ function welcomeFor(c) {
   };
 }
 
-const QUALITY_KEYS = ['resolution', 'fps', 'bitrateKbps', 'codec', 'audio', 'contentHint', 'degradation', 'transport', 'keyframeSeconds', 'hardwareEncoding'];
+const QUALITY_KEYS = ['resolution', 'fps', 'bitrateKbps', 'codec', 'audio', 'audioQuality', 'contentHint', 'degradation', 'transport', 'keyframeSeconds', 'hardwareEncoding'];
 
 function wireServer() {
   server.on('signin', ({ ip, device }) => {

@@ -552,7 +552,7 @@
       ${section('Preset', 'Sets resolution, frame rate and bitrate in one go.',
         `<div class="choices">${presets.map((p, i) => `<button class="choice ${p.resolution === s.resolution && p.fps === s.fps && p.bitrateKbps === s.bitrateKbps ? 'active' : ''}" data-preset="${i}"><span class="radio"></span><b>${esc(p.name)}</b><span class="num">${p.resolution === 'native' ? 'Native' : p.resolution} · ${p.fps} fps · ${mbps(p.bitrateKbps)} Mbps</span></button>`).join('')}</div>`)}
       ${section('Picture', '', fields(['stream.display', 'stream.resolution', 'stream.fps', 'stream.bitrateKbps', 'stream.codec', 'stream.contentHint', 'stream.degradation']))}
-      ${section('Sound and connection', '', fields(['stream.audio', 'stream.transport', 'stream.keyframeSeconds', 'stream.hardwareEncoding']))}
+      ${section('Sound and connection', '', fields(['stream.audio', 'stream.audioQuality', 'stream.transport', 'stream.keyframeSeconds', 'stream.hardwareEncoding']))}
       ${section('Edit presets', 'These appear in every browser\'s quality menu.',
         `<div class="card"><table class="edit"><thead><tr><th>Name</th><th>Resolution</th><th>Frame rate</th><th>Bitrate (kbps)</th><th></th></tr></thead>
         <tbody id="preset-rows">${presets.map((p, i) => presetRow(p, i)).join('')}</tbody></table>
@@ -658,7 +658,7 @@
     return `<div class="page-head"><div><h1>Browser controls</h1><p>Starting values for every browser. Each device can change these for itself in its own settings.</p></div></div>
       ${section('Mouse, touch and keyboard', '', fields(['client.mouseMode', 'client.touchMode', 'client.localCursor', 'client.scrollSpeed', 'client.invertScroll', 'client.clipboardSync']))}
       ${section('Picture adjustments', 'Starting values. Each device can change them in its own settings (Picture), with presets. The viewing browser does this, so it costs this PC and the stream nothing.', fields(['client.picBrightness', 'client.picContrast', 'client.picSaturation', 'client.picHue', 'client.picWarmth', 'client.picSharpen']))}
-      ${section('Picture and sound', '', fields(['client.latency', 'client.scaleMode', 'client.smoothing', 'client.sound', 'client.volume', 'client.pauseHidden', 'client.pauseIdle']))}
+      ${section('Picture and sound', '', fields(['client.latency', 'client.scaleMode', 'client.smoothing', 'client.sound', 'client.volume', 'client.nightMode', 'client.autoQuality', 'client.lowAway', 'client.lowIdle', 'client.pauseHidden', 'client.pauseIdle']))}
       ${section('Overlay and toolbar', '', fields(['client.stats', 'client.statsPosition', 'client.toolbar']))}
       ${section('Keyboard shortcuts', '', `<div class="card rows kv">${sc.map(([k, v]) => `<div><span class="key"><code>${k}</code></span><span>${v}</span></div>`).join('')}</div>`)}`;
   }

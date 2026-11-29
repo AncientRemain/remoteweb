@@ -138,6 +138,8 @@ function setWorkletLatency() {
 }
 
 function audioTrack() { return settings.audio !== 'off' ? snd.track : null; }
+// Sound quality (stream.audioQuality): Opus bitrate for the web stream and for WebRTC.
+const audioKbps = () => ({ high: 160, normal: 96, saver: 48 }[settings.audioQuality] || 160);
 
 function attachAudio() {
   for (const peer of peers.values()) {
@@ -168,7 +170,8 @@ function encodeWsAudio(rate, data) {
   if (typeof AudioEncoder !== 'function' || settings.audio === 'off') return;
   try {
     if (!wsa.encoder || wsa.encoder.state === 'closed') {
-      const cfg = { codec: 'opus', sampleRate: 48000, numberOfChannels: 2, bitrate: 160000 };
+      const cfg = { codec: 'opus', sampleRate: 48000, numberOfChannels: 2, bitrate: audioKbps() * 1000 };
+      log(`WebSocket sound: opus stereo ${audioKbps()} kbps`);
       wsa.encoder = new AudioEncoder({
         output: chunk => {
           const buf = new Uint8Array(chunk.byteLength);
@@ -310,7 +313,7 @@ async function applySenderParams(peer) {
         // (sharpness gives way first), unless a specific choice was made in the settings.
         p.degradationPreference = lowest && settings.degradation === 'balanced' ? 'maintain-framerate' : settings.degradation;
       } else {
-        p.encodings[0].maxBitrate = 192000;
+        p.encodings[0].maxBitrate = Math.round(audioKbps() * 1.2) * 1000;
         p.encodings[0].priority = 'high';
       }
       await sender.setParameters(p);
@@ -652,6 +655,7 @@ host.on('cap:config', async data => {
   if (prev.bitrateKbps !== settings.bitrateKbps || prev.fps !== settings.fps || prev.contentHint !== settings.contentHint
       || prev.codec !== settings.codec || prev.hardwareEncoding !== settings.hardwareEncoding) wsv.dirty = true;
   if (prev.bitrateKbps !== settings.bitrateKbps) wsv.scale = 1;
+  if (prev.audioQuality !== settings.audioQuality) stopWsAudio(); // set up again at the new bitrate
   await applyCaptureSettings(prev);
   if (prev.latency !== settings.latency) setWorkletLatency();
   for (const p of peers.values()) applySenderParams(p);

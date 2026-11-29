@@ -388,6 +388,7 @@
       case 'welcome':
         if (matchPcVersion(m.version)) return; // the PC was updated: reload into the new page
         padsForget(); // a new session on the PC: controllers are announced again
+        LOW.on = false; LOW.saved = null;
         S.resume = { id: m.id, key: m.resumeKey };
         S.reconnectTries = 0; S.updating = false;
         hideNetNote();
@@ -565,6 +566,7 @@
     S.gotFrame = true;
     S.firstFrameAt = performance.now();
     S.watchFrom = S.firstFrameAt; S.frozenStep = 0;
+    setTimeout(autoQuality, 1500);
     clearTimeout(S.startTimer);
     S.captureRetries = 0;
     if (S.transport === 'webrtc') rememberRtc(false); // direct works on this network
@@ -627,8 +629,10 @@
         v.play().catch(() => {});
       } else {
         if (!S.audioEl) S.audioEl = new Audio();
+        if (S.rtcSrc) { try { S.rtcSrc.disconnect(); } catch { /* gone */ } S.rtcSrc = null; }
         S.audioEl.srcObject = new MediaStream([e.track]);
         playSound();
+        applyVolume();
       }
     };
     const kinds = new Set();
@@ -699,7 +703,7 @@
     const a = S.audioEl;
     if (!a || !a.srcObject) return;
     const want = cfg('sound') !== false;
-    a.muted = !want;
+    a.muted = !want || !!S.rtcSrc;
     if (!want) return;
     try { await a.play(); $('#unmute').hidden = true; } catch { $('#unmute').hidden = false; }
   }
@@ -873,6 +877,10 @@
         // Sound plays through mix (full level; recordings take it from here), then gain (volume, mute).
         S.mix = S.actx.createGain();
         S.mix.connect(S.gain);
+        // Night mode: a compressor that evens out loud and quiet sounds.
+        S.comp = S.actx.createDynamicsCompressor();
+        S.comp.threshold.value = -32; S.comp.knee.value = 24; S.comp.ratio.value = 8; S.comp.attack.value = 0.004; S.comp.release.value = 0.3;
+        S.comp.connect(S.gain);
         applyVolume();
       } catch { S.actx = null; }
     }
@@ -1624,11 +1632,28 @@
   });
 
   // ------------------------------------------------------------ sound volume
-  const volume = () => Math.max(0, Math.min(100, Number(cfg('volume') ?? 100) || 0)) / 100;
+  const volume = () => Math.max(0, Math.min(200, Number(cfg('volume') ?? 100) || 0)) / 100;
+  // WebRTC sound plays from its own element unless it needs boosting above 100% or night
+  // mode; then it goes through the same sound graph as the web stream.
   function applyVolume() {
     const muted = cfg('sound') === false;
-    if (S.audioEl) { S.audioEl.muted = muted; S.audioEl.volume = volume(); }
-    if (S.gain) S.gain.gain.value = muted ? 0 : volume();
+    const vol = volume();
+    const night = cfg('nightMode') === true;
+    const viaGraph = S.transport === 'webrtc' && S.audioEl && S.audioEl.srcObject && (vol > 1 || night);
+    if (viaGraph) {
+      ensureAudio();
+      if (S.actx && !S.rtcSrc) {
+        try { S.rtcSrc = S.actx.createMediaStreamSource(S.audioEl.srcObject); S.rtcSrc.connect(S.mix); } catch { S.rtcSrc = null; }
+      }
+      if (S.actx && S.actx.state !== 'running' && !muted) $('#unmute').hidden = false;
+    } else if (S.rtcSrc) { try { S.rtcSrc.disconnect(); } catch { /* gone */ } S.rtcSrc = null; }
+    if (S.audioEl) { S.audioEl.muted = muted || !!S.rtcSrc; S.audioEl.volume = Math.min(1, vol); }
+    if (S.mix && S.gain) {
+      try { S.mix.disconnect(); } catch { /* not connected */ }
+      S.mix.connect(night && S.comp ? S.comp : S.gain);
+      if (S.recDest) S.mix.connect(S.recDest);
+    }
+    if (S.gain) S.gain.gain.value = muted ? 0 : vol * (night ? 1.6 : 1); // night mode makes up the level it takes off
   }
   $('#pop').addEventListener('input', e => {
     if (e.target.id !== 'pop-volume') return;
@@ -1664,6 +1689,7 @@
   function resendPause() { if (PAUSE.sent) send({ t: 'pause', on: true }); }
   function noteUse(e) {
     S.lastInputAt = performance.now();
+    if (LOW.on && document.hasFocus()) restoreQuality();
     if (!PAUSE.reasons.has('idle')) return;
     if (e && e.type === 'keydown') PAUSE.swallow = e.timeStamp;
     setPaused('idle', false);
@@ -1684,15 +1710,73 @@
   // doesn't land on the PC.
   function renderPaused() {
     let el = $('#paused');
-    if (!PAUSE.reasons.has('idle')) { if (el) el.hidden = true; return; }
+    const mode = PAUSE.reasons.has('sound') ? 'sound' : PAUSE.reasons.has('idle') ? 'idle' : '';
+    if (!mode) { if (el) el.hidden = true; return; }
     if (!el) {
       el = document.createElement('div');
       el.id = 'paused';
-      el.innerHTML = `<div class="paused-card">${icon('pause')}<b>Picture paused to save data</b><span>Move the mouse, tap or press a key to continue.</span></div>`;
-      el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); noteUse(e); });
+      el.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.target.closest('#paused-show')) { setPaused('sound', false); return; }
+        if (el.dataset.mode === 'idle') noteUse(e);
+      });
       $('#stream').appendChild(el);
     }
+    if (el.dataset.mode !== mode) {
+      el.dataset.mode = mode;
+      el.innerHTML = mode === 'sound'
+        ? `<div class="paused-card">${icon('volume')}<b>Sound only</b><span>The picture is off to save data.</span><button class="btn small" id="paused-show" type="button">Show picture</button></div>`
+        : `<div class="paused-card">${icon('pause')}<b>Picture paused to save data</b><span>Move the mouse, tap or press a key to continue.</span></div>`;
+    }
     el.hidden = false;
+  }
+
+  // ------------------------------------------------------------ lowest quality while nobody watches
+  // This window behind another one for 20 s, or no input for a few minutes: the stream drops to
+  // the lightest preset (not remembered on this device), and comes back the moment you return.
+  const LOW = { on: false, saved: null, blurAt: 0 };
+  S.low = LOW;
+  const lightest = () => S.presets.reduce((a, p) => (!a || p.bitrateKbps < a.bitrateKbps ? p : a), null);
+  const sameQuality = (a, b) => a && b && a.resolution === b.resolution && a.fps === b.fps && a.bitrateKbps === b.bitrateKbps;
+  function checkLow() {
+    if (!S.gotFrame || !S.ws) return;
+    const t = performance.now();
+    const away = cfg('lowAway') !== false && !document.hidden && !document.hasFocus() && LOW.blurAt && t - LOW.blurAt > 20000;
+    const mins = Number(cfg('lowIdle') ?? 5);
+    const idle = mins > 0 && t - S.lastInputAt > mins * 60000;
+    const want = (away || idle) && !REC.rec && !document.pictureInPictureElement && !PAUSE.sent && !S.speedBusy;
+    if (want && !LOW.on) {
+      const lo = lightest();
+      if (!lo || sameQuality(lo, S.stream)) return;
+      LOW.saved = { resolution: S.stream.resolution, fps: S.stream.fps, bitrateKbps: S.stream.bitrateKbps };
+      LOW.on = true;
+      send({ t: 'quality', changes: { resolution: lo.resolution, fps: lo.fps, bitrateKbps: lo.bitrateKbps } });
+    } else if (!want && LOW.on) restoreQuality();
+  }
+  function restoreQuality() {
+    if (!LOW.on) return;
+    LOW.on = false;
+    if (LOW.saved) send({ t: 'quality', changes: LOW.saved });
+    LOW.saved = null;
+  }
+  addEventListener('blur', () => { LOW.blurAt = performance.now(); });
+  addEventListener('focus', () => { LOW.blurAt = 0; checkLow(); });
+  setInterval(checkLow, 2000);
+
+  // ------------------------------------------------------------ quality for each new network
+  // The first time this device connects from a network, a connection test picks the preset;
+  // it's remembered for that network for 30 days. A quality chosen by hand turns this off.
+  const netKey = () => `beam.netq.${(S.welcome && S.welcome.ip) || 'any'}`;
+  const useQuality = p => send({ t: 'quality', changes: { resolution: p.resolution, fps: p.fps, bitrateKbps: p.bitrateKbps } });
+  function autoQuality() {
+    if (S.autoQDone || cfg('autoQuality') === false || !remotePage() || (prefs.quality && Object.keys(prefs.quality).length)) return;
+    S.autoQDone = true;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(netKey()) || 'null'); } catch { /* storage blocked */ }
+    const known = saved && Date.now() - saved.at < 30 * 86400000 && S.presets.find(x => x.name === saved.name);
+    if (known) { if (!sameQuality(known, S.stream)) useQuality(known); return; }
+    setTimeout(() => { if (S.gotFrame && !S.speedBusy && !PAUSE.sent) runSpeedTest({ auto: true }); }, 4000);
   }
 
   // ------------------------------------------------------------ connection test
@@ -1716,7 +1800,7 @@
         + (using ? '<p class="speed-ok">That\'s what you\'re using.</p>' : `<button class="btn primary small" data-speed-use="${sp.rec}">Use it</button>`) : '')
       + '</div>';
   }
-  async function runSpeedTest() {
+  async function runSpeedTest(opts = {}) {
     if (S.speedBusy) return;
     S.speedBusy = true;
     refreshPop();
@@ -1740,6 +1824,14 @@
     } finally {
       setPaused('test', false);
       S.speedBusy = false;
+    }
+    if (opts.auto) {
+      const p = S.speed && S.presets[S.speed.rec];
+      if (!p) return;
+      if (!sameQuality(p, S.stream)) useQuality(p);
+      try { localStorage.setItem(netKey(), JSON.stringify({ name: p.name, at: Date.now(), mbps: Math.round(S.speed.mbps) })); } catch { /* storage blocked */ }
+      toast(`Quality set to ${p.name} for this network (${S.speed.mbps >= 10 ? Math.round(S.speed.mbps) : S.speed.mbps.toFixed(1)} Mb/s). Change it any time in Quality.`);
+      return;
     }
     refreshPop();
     const pop = $('#pop');
@@ -1971,7 +2063,9 @@
       const v = Math.round(volume() * 100);
       html = `<h4>Sound</h4>
         <button class="menu-item ${on ? 'active' : ''}" data-snd="toggle"><span>${on ? 'Sound on' : 'Sound off'}</span><small>${on ? 'Click to mute' : 'Click to play'}</small></button>
-        <div class="pop-vol"><span>Volume</span><input type="range" min="0" max="100" step="1" value="${v}" id="pop-volume" aria-label="Volume"><output id="pop-volume-out">${v}%</output></div>`;
+        <div class="pop-vol"><span>Volume</span><input type="range" min="0" max="200" step="5" value="${v}" id="pop-volume" aria-label="Volume"><output id="pop-volume-out">${v}%</output></div>
+        <button class="menu-item ${cfg('nightMode') === true ? 'active' : ''}" data-snd="night"><span>Night mode</span><small>Evens out loud and quiet</small></button>
+        <button class="menu-item ${PAUSE.reasons.has('sound') ? 'active' : ''}" data-snd="only"><span>Sound only</span><small>Picture off, saves data</small></button>`;
     } else if (kind === 'capture') {
       const inPip = !!document.pictureInPictureElement;
       html = `<h4>Capture</h4>
@@ -2020,6 +2114,8 @@
       if (cfg('sound') !== false) { ensureAudio(); playSound(); }
       toast(cfg('sound') === false ? 'Sound off' : 'Sound on');
     }
+    else if (d.snd === 'night') { setClient('nightMode', cfg('nightMode') !== true); toast(cfg('nightMode') === true ? 'Night mode on' : 'Night mode off'); refreshPop(); }
+    else if (d.snd === 'only') { closePop(); setPaused('sound', !PAUSE.reasons.has('sound')); }
     else if (d.cap === 'shot') { closePop(); screenshot(); }
     else if (d.cap === 'rec') { closePop(); toggleRecording(); }
     else if (d.cap === 'pip') { closePop(); togglePip(); }
@@ -2074,9 +2170,9 @@
     ['stream', 'Stream'], ['controls', 'Controls'], ['display', 'Picture'], ['overlay', 'Overlay'], ['about', 'About'],
   ];
   const TAB_KEYS = {
-    stream: ['client.latency', 'stream.resolution', 'stream.fps', 'stream.bitrateKbps', 'stream.codec', 'stream.audio', 'stream.contentHint', 'stream.degradation'],
+    stream: ['client.latency', 'stream.resolution', 'stream.fps', 'stream.bitrateKbps', 'stream.codec', 'stream.audio', 'stream.audioQuality', 'stream.contentHint', 'stream.degradation', 'client.autoQuality'],
     controls: ['client.mouseMode', 'client.touchMode', 'client.localCursor', 'client.scrollSpeed', 'client.invertScroll', 'client.clipboardSync', 'client.controllerVibration', 'client.touchController'],
-    display: ['client.scaleMode', 'client.smoothing', 'client.toolbar', 'client.sound', 'client.volume', 'client.pauseHidden', 'client.pauseIdle'],
+    display: ['client.scaleMode', 'client.smoothing', 'client.toolbar', 'client.sound', 'client.volume', 'client.nightMode', 'client.lowAway', 'client.lowIdle', 'client.pauseHidden', 'client.pauseIdle'],
     overlay: ['client.stats', 'client.statsPosition'],
   };
 

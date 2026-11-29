@@ -1,15 +1,13 @@
-## Beam Remote 1.9.0
+## Beam Remote 1.10.0
 
-**Screenshots and clips.** A new camera button on the stream page's toolbar saves a screenshot of the PC's screen (Ctrl + Alt + Shift + P) or records a clip with sound (Ctrl + Alt + Shift + R), up to 10 minutes, as an MP4 that plays almost anywhere. A small "REC" label shows while recording; click it to stop. Files go to the viewing device's Downloads.
+**Lowest quality while nobody's watching.** When the stream's window isn't in front for 20 seconds, or nothing has been touched for 5 minutes, the stream drops to the lightest preset to save data and the PC's work. It's back to your quality the moment you return. Both can be changed or turned off in Settings.
 
-**Picture-in-picture.** Keep the stream playing in a small floating window while you do something else.
+**The right quality on every network.** The first time a device connects from a network, a quick connection test picks the best preset, and it's remembered for that network. Choosing a quality yourself turns this off for that device.
 
-**Volume.** The sound button now has a volume slider, remembered per device. The PC's owner can set the starting volume in Browser controls.
+**Sound**
+- **Volume boost** up to 200% for quiet PCs.
+- **Night mode** evens out loud and quiet sounds, so explosions don't blast and voices stay clear.
+- **Sound only** turns the picture off and keeps the sound, for music or listening in the background.
+- **Sound quality** (Stream quality, or the stream page's settings): High, Normal or Data saver.
 
-**Pauses when you're not watching.** When the stream's tab is hidden, or nobody has touched the mouse, keyboard, screen or a controller for a while (15 minutes; change it or turn it off in Settings), the PC stops sending the picture. Sound keeps playing, and the picture is back the moment you return. Saves data on school and mobile networks, battery, and the PC's work.
-
-**Connection test.** Quality → Test my connection measures how fast your connection to the PC is and suggests the best quality preset for it, with one click to use it.
-
-**Data used.** The detailed stats show how much data this visit has used, handy on school or mobile networks.
-
-Install: download `Beam-Remote-Setup-1.9.0.exe` below, or let the app update itself.
+Install: download `Beam-Remote-Setup-1.10.0.exe` below, or let the app update itself.
