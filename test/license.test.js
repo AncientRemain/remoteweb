@@ -280,3 +280,148 @@ test('requests: odd or long text is cut down; the owner unlocks one as paid', as
   // Someone else can't fetch this request's license.
   assert.strictEqual(hub.handle('request-status', { id: q.id, secret: 'guess' }, '192.0.2.9').ok, false);
 });
+
+// ---------------------------------------------------------------- copies list (owner's PC)
+const find = (hub, pc) => hub.overview().copies.find(c => c.pc === pc);
+
+test('copies: every activation is listed with its PC name, and check-ins keep it current', async () => {
+  const hub = newHub();
+  const [code] = hub.act('hub', 'make').made;
+  const a = new License({ dir: tmp(), publicKey: PUB, cutoff: PAST, pc: pcA, fetchImpl: viaHub(hub), version: '9.9.9' });
+  a.load();
+  assert.strictEqual((await a.activate(code)).ok, true);
+  let c = find(hub, pcA);
+  assert.ok(c, 'listed');
+  assert.strictEqual(c.pcName, os.hostname().slice(0, 40));
+  assert.strictEqual(c.version, '9.9.9');
+  assert.strictEqual(c.via, 'code');
+  assert.strictEqual(c.code, code);
+  assert.strictEqual(c.by, 'you');
+  assert.strictEqual(c.kind, 'user');
+  assert.strictEqual(hub.overview().totals.copies, 1);
+  const seenBefore = c.seen;
+  await new Promise(r => setTimeout(r, 5));
+  await a.checkIn();
+  c = find(hub, pcA);
+  assert.ok(c.seen > seenBefore, 'check-in updates last seen');
+  assert.strictEqual(a.kind, 'user', 'nothing changes for a copy in good standing');
+  // The owner names it; the name is only on the owner's side.
+  assert.strictEqual(hub.setCopy(pcA, { label: 'Sam\'s laptop' }), true);
+  assert.strictEqual(find(hub, pcA).label, 'Sam\'s laptop');
+  assert.strictEqual(hub.setCopy(pcC, { label: 'x' }), false, 'unknown copy');
+});
+
+test('copies: an unlocked request and a founder are listed too; old records are filled in on start', async () => {
+  const hub = newHub();
+  const asker = copy({ hub, pc: pcB });
+  await asker.requestAccess({ name: 'Riley' });
+  const [req] = hub.view('hub').requests;
+  hub.act('hub', 'unlock', { id: req.id, reason: 'free' });
+  await asker.checkRequest();
+  const c = find(hub, pcB);
+  assert.strictEqual(c.via, 'request');
+  assert.strictEqual(c.name, 'Riley');
+  assert.strictEqual(c.reason, 'free');
+  const f = copy({ hub, pc: pcA, cutoff: FUTURE });
+  await f.registerFounder();
+  assert.strictEqual(find(hub, pcA).via, 'founder');
+  assert.strictEqual(find(hub, pcA).kind, 'seller');
+  // A hub from before the list existed: its codes, requests and sellers become copies.
+  const dir = tmp();
+  const old = { v: 1, settings: {}, sellers: {}, pending: {}, requests: {}, codes: { ABCDEFGH: { code: 'ABCDEFGH', kind: 'user', by: 'hub', at: 1, used: { pc: pcC, at: 2 }, cancelled: false } } };
+  fs.writeFileSync(path.join(dir, 'license-hub.json'), JSON.stringify(old));
+  const h2 = new Hub({ dir, privateKey: keys.privateKey, publicKey: pubKey, cutoff: FUTURE });
+  const c2 = h2.overview().copies.find(x => x.pc === pcC);
+  assert.ok(c2, 'old code activation listed');
+  assert.strictEqual(c2.code, 'ABCD-EFGH');
+  assert.strictEqual(c2.pcName, '', 'PC name unknown until it checks in');
+});
+
+test('copies: removing access locks the copy at its next check-in; giving it back unlocks it', async () => {
+  const hub = newHub();
+  const [code] = hub.act('hub', 'make').made;
+  const a = copy({ hub, pc: pcA });
+  await a.activate(code);
+  let revoked = 0, restored = 0;
+  a.on('revoked', () => revoked++);
+  a.on('restored', () => restored++);
+  hub.setCopy(pcA, { revoked: true });
+  assert.strictEqual(a.kind, 'user', 'nothing happens until it checks in');
+  await a.checkIn();
+  assert.strictEqual(a.kind, 'none');
+  assert.strictEqual(a.activated, false);
+  assert.strictEqual(a.public().revoked, true);
+  assert.strictEqual(revoked, 1);
+  // Stays locked after a restart, and can't get back in with a code or a request.
+  const again = copy({ hub, dir: a.dir, pc: pcA });
+  assert.strictEqual(again.kind, 'none');
+  const [code2] = hub.act('hub', 'make').made;
+  const r = await again.activate(code2);
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /removed/);
+  assert.strictEqual((await again.requestAccess({ name: 'Sam' })).ok, false);
+  // The owner gives access back.
+  hub.setCopy(pcA, { revoked: false });
+  await again.checkIn();
+  assert.strictEqual(again.kind, 'user');
+  assert.strictEqual(again.public().revoked, false);
+  await a.checkIn();
+  assert.strictEqual(a.kind, 'user');
+  assert.strictEqual(restored, 1);
+});
+
+test('copies: the owner makes a paid copy a seller, and takes it back', async () => {
+  const hub = newHub();
+  const [code] = hub.act('hub', 'make').made;
+  const a = copy({ hub, pc: pcA });
+  await a.activate(code);
+  assert.strictEqual(a.canSell, false);
+  hub.setCopy(pcA, { kind: 'seller' });
+  await a.checkIn();
+  assert.strictEqual(a.kind, 'seller');
+  assert.strictEqual(a.canSell, true);
+  const made = await a.seller('make', { count: 1 });
+  assert.strictEqual(made.ok, true, made.error);
+  const buyer = copy({ hub, pc: pcB });
+  assert.strictEqual((await buyer.activate(made.made[0])).ok, true);
+  assert.strictEqual(find(hub, pcB).by, find(hub, pcA).label || hub.overview().sellers.find(s => s.sid === a.info.sid).sid);
+  // Selling taken away: the copy keeps working as a normal copy and can't make codes.
+  hub.setCopy(pcA, { kind: 'user' });
+  assert.strictEqual((await a.seller('make')).ok, false);
+  await a.checkIn();
+  assert.strictEqual(a.kind, 'user');
+  assert.strictEqual(a.activated, true);
+  assert.strictEqual(a.canSell, false);
+  // A founder whose selling was taken away stays free but can't sell again by itself.
+  const f = copy({ hub, pc: pcC, cutoff: FUTURE });
+  await f.registerFounder();
+  assert.strictEqual(f.kind, 'seller');
+  hub.setCopy(pcC, { kind: 'user' });
+  await f.checkIn();
+  assert.strictEqual(f.kind, 'founder');
+  assert.strictEqual(f.activated, true);
+  assert.strictEqual((await f.seller('make')).ok, false);
+});
+
+test('copies: a hub without check-ins, or no hub at all, changes nothing', async () => {
+  const hub = newHub();
+  const [code] = hub.act('hub', 'make').made;
+  const a = copy({ hub, pc: pcA });
+  await a.activate(code);
+  const oldHub = async () => ({ status: 200, text: async () => JSON.stringify({ ok: false, error: 'Unknown request.' }) });
+  const b = new License({ dir: a.dir, publicKey: PUB, cutoff: PAST, pc: pcA, fetchImpl: oldHub });
+  b.load();
+  await b.checkIn();
+  assert.strictEqual(b.kind, 'user');
+  const c = new License({ dir: a.dir, publicKey: PUB, cutoff: PAST, pc: pcA, fetchImpl: offline });
+  c.load();
+  await c.checkIn();
+  assert.strictEqual(c.kind, 'user');
+  // A copy the hub has no record of, holding a good license, is kept (e.g. the hub's records were reset).
+  const fresh = newHub();
+  const d = new License({ dir: a.dir, publicKey: PUB, cutoff: PAST, pc: pcA, fetchImpl: viaHub(fresh) });
+  d.load();
+  await d.checkIn();
+  assert.strictEqual(d.kind, 'user');
+  assert.ok(find(fresh, pcA), 'and listed');
+});

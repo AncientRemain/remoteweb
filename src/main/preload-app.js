@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('beam', {
   hubSeller: call('hubSeller'),
   hubSettings: call('hubSettings'),
   hubPending: call('hubPending'),
+  hubCopy: call('hubCopy'),
   quit: call('quit'),
   onStatus: listen('status'),
   onState: listen('state'),

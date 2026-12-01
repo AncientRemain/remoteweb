@@ -186,7 +186,7 @@ b, strong { font-weight: 600; }
 .session-head .ico { width: 32px; height: 32px; border-radius: var(--r-sm); display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
 .session-head .ico svg { width: 16px; height: 16px; }
 .session-head .meta { color: var(--text-2); font-size: 12px; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .stat { padding: 12px 18px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); min-width: 0; }
 .stat:nth-child(4n) { border-right: 0; }
 .stat .l { display: block; font-size: 12px; color: var(--text-2); }
@@ -457,3 +457,18 @@ pre.term { margin: 0; background: var(--bg); color: var(--text-2); border: 1px s
 .act-req span { color: var(--text-2); }
 .act-req b { font-weight: 500; overflow-wrap: anywhere; }
 .act-icon .spin { width: 18px; height: 18px; margin: 0; border-top-color: var(--accent); }
+
+/* Seller tab, owner's PC: every activated copy */
+.copy-filter { width: 100%; max-width: 360px; margin-bottom: 10px; }
+.copies > .copy { align-items: center; gap: 14px; padding: 10px 14px; }
+.copies > .copy[hidden], .copies > .none[hidden] { display: none; }
+.copy .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.copy .who .input { height: 28px; max-width: 260px; font-weight: 600; }
+.copy .who .meta { font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
+.copy .who .meta b { color: var(--text-2); font-weight: 500; }
+.copy .state { width: 118px; flex: none; display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); }
+.dot.sell { background: var(--sell); }
+.copy .acts { display: flex; gap: 6px; flex: none; }
+.copy.off .who .input, .copy.off .who .meta { opacity: .6; }
+.copies > .none { justify-content: center; color: var(--text-3); }
+.act-note { margin: 0; padding: 0 14px 12px; font-size: 12px; color: var(--text-3); }

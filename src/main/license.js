@@ -7,8 +7,10 @@
 //   user     activated with a normal code.
 //   none     needs a code before it can be set up or used.
 // A license is a short statement signed with the hub's private key and tied to one PC. Copies
-// check it with the public key below, so an activated copy never needs the hub again. Codes
-// are one-time: the hub records which PC used each one.
+// check it with the public key below, so a copy keeps working when the hub can't be reached.
+// Codes are one-time: the hub records which PC used each one. Activated copies check in with the
+// hub now and then (PC name, Windows and app version), which is how the owner sees every copy
+// and can make it a seller, take selling away, or remove its access.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -126,7 +128,9 @@ class Hub {
       codes: db.codes || {},
       pending: db.pending || {},
       requests: db.requests || {},
+      copies: db.copies || {},
     };
+    this.syncCopies();
     this.hits = new Map();   // ip -> request times (everything)
     this.fails = new Map();  // ip -> wrong-code times
     this.asks = new Map();   // ip -> access-request times
@@ -140,11 +144,126 @@ class Hub {
 
   waiting() { return Object.values(this.db.requests).filter(r => r.status === 'pending').length; }
 
+  // ---- every activated copy, one record per PC
+  // Copies activated before the hub kept this list are added from its codes, requests and sellers.
+  syncCopies() {
+    const C = this.db.copies;
+    const add = (pc, rec) => { if (validPc(pc) && !C[pc]) C[pc] = this.newCopy(pc, rec); };
+    for (const c of Object.values(this.db.codes)) {
+      if (!c.used) continue;
+      const sl = c.used.sid ? this.db.sellers[c.used.sid] : null;
+      add(c.used.pc, { via: c.kind === 'seller' ? 'seller-code' : 'code', code: c.code, by: c.by, at: c.used.at, kind: c.kind === 'seller' && !(sl && sl.blocked) ? 'seller' : 'user', sid: c.used.sid || null });
+    }
+    for (const r of Object.values(this.db.requests)) {
+      if (r.status !== 'unlocked') continue;
+      add(r.pc, { via: 'request', name: r.name, pcName: r.pcName, os: r.os, by: r.by, reason: r.reason, at: r.doneAt || r.at });
+      const c = C[r.pc];
+      if (c && !c.name) c.name = r.name;
+      if (c && !c.pcName && r.pcName) { c.pcName = r.pcName; c.os = c.os || r.os; }
+    }
+    for (const sl of Object.values(this.db.sellers)) {
+      add(sl.pc, { via: sl.kind === 'founder' ? 'founder' : 'seller-code', by: 'hub', at: sl.at, kind: sl.blocked ? 'user' : 'seller', sid: sl.sid, label: sl.label });
+      const c = C[sl.pc];
+      if (c && !c.sid) c.sid = sl.sid;
+    }
+  }
+
+  newCopy(pc, rec = {}) {
+    return {
+      pc, label: '', name: '', pcName: '', os: '', version: '', via: 'code', code: null, by: 'hub', reason: null,
+      at: Date.now(), seen: null, kind: 'user', sid: null, revoked: false, revokedAt: null, ...rec,
+    };
+  }
+
+  // What a copy told the hub about itself: its PC's name, Windows and app version.
+  touch(c, { pcName, os: osName, version } = {}) {
+    if (pcName) c.pcName = clip(pcName, 40);
+    if (osName) c.os = clip(osName, 30);
+    if (version) c.version = clip(version, 20);
+    c.seen = Date.now();
+  }
+
+  // The record for a copy that just got access (a code, an unlocked request, a founder).
+  gained(pc, rec, info) {
+    const c = this.db.copies[pc] || (this.db.copies[pc] = this.newCopy(pc));
+    for (const [k, v] of Object.entries(rec)) if (v !== undefined && v !== null && v !== '') c[k] = v;
+    if (info) this.touch(c, info);
+    return c;
+  }
+
+  removedError() { return { ok: false, revoked: true, error: 'The owner removed this PC\'s access to Beam Remote. If you think that\'s a mistake, talk to the person you got it from.' }; }
+  isRemoved(pc) { const c = this.db.copies[pc]; return !!(c && c.revoked); }
+
+  // A copy checking in. Answers whether it still has access and, when the owner changed what it
+  // may do (made it a seller, took selling away, gave access back), sends the license it needs.
+  check({ pc, license, pcName, os: osName, version }) {
+    if (!validPc(pc)) return { ok: false, error: 'This copy sent a bad request.' };
+    const lic = readLicense(license, this.publicKey);
+    const held = lic && lic.pc === pc ? lic : null;
+    let c = this.db.copies[pc];
+    if (!c) {
+      if (!held) return { ok: true, status: 'unknown' };
+      // Activated in a way the hub has no record of (e.g. its records were reset): keep it.
+      const via = held.code === 'founder' ? 'founder' : String(held.code || '').startsWith('request:') ? 'request' : held.kind === 'seller' ? 'seller-code' : 'code';
+      c = this.db.copies[pc] = this.newCopy(pc, { via, by: held.by || 'hub', kind: held.kind, sid: held.sid || null, at: held.at || Date.now(), code: /^[0-9A-Z]{8}$/.test(String(held.code)) ? held.code : null });
+    }
+    this.touch(c, { pcName, os: osName, version });
+    if (c.revoked) { this.save(); return { ok: true, status: 'revoked' }; }
+    const out = { ok: true, status: 'active', kind: c.kind };
+    if (c.kind === 'seller' && (!held || held.kind !== 'seller' || held.sid !== c.sid)) {
+      let sl = c.sid ? this.db.sellers[c.sid] : null;
+      if (!sl || sl.pc !== pc) { sl = this.newSeller('granted', pc); c.sid = sl.sid; }
+      sl.blocked = false;
+      out.secret = this.rekey(sl);
+      out.license = this.sign({ kind: 'seller', pc, by: 'hub', code: 'granted', sid: sl.sid });
+    } else if (c.kind === 'user' && (!held || held.kind !== 'user')) {
+      out.license = this.sign({ kind: 'user', pc, by: c.by || 'hub', code: c.code || 'granted' });
+    }
+    this.save();
+    return out;
+  }
+
+  // The owner renames a copy, makes it a seller or a normal copy, or removes or restores access.
+  setCopy(pc, { label, kind, revoked } = {}) {
+    const c = this.db.copies[pc];
+    if (!c) return false;
+    const sl = c.sid ? this.db.sellers[c.sid] : null;
+    if (typeof label === 'string') c.label = clip(label, 40);
+    if (kind === 'seller' || kind === 'user') {
+      c.kind = kind;
+      if (sl) sl.blocked = kind !== 'seller' || c.revoked;
+      if (kind === 'seller' && !sl) { const n = this.newSeller('granted', pc); n.blocked = !!c.revoked; c.sid = n.sid; }
+      this.notify(`${this.copyName(c)} ${kind === 'seller' ? 'can now sell copies' : 'can no longer sell copies'}.`);
+    }
+    if (typeof revoked === 'boolean' && revoked !== c.revoked) {
+      c.revoked = revoked;
+      c.revokedAt = revoked ? Date.now() : null;
+      const s2 = c.sid ? this.db.sellers[c.sid] : null;
+      if (s2) s2.blocked = revoked || c.kind !== 'seller';
+      // A copy that loses access stops waiting for an answer to its old request.
+      if (revoked) for (const r of Object.values(this.db.requests)) if (r.pc === pc && r.status === 'pending') { r.status = 'declined'; r.by = 'hub'; r.doneAt = Date.now(); }
+      this.notify(`${this.copyName(c)} ${revoked ? 'lost access to Beam Remote' : 'has access to Beam Remote again'}.`);
+    }
+    this.save();
+    return true;
+  }
+
+  copyName(c) { return c.label || c.name || c.pcName || 'A copy'; }
+
+  copiesList() {
+    return Object.values(this.db.copies).sort((a, b) => (b.at || 0) - (a.at || 0)).map(c => ({
+      pc: c.pc, label: c.label, name: c.name, pcName: c.pcName, os: c.os, version: c.version, via: c.via,
+      code: c.code ? showCode(c.code) : '', by: this.sellerName(c.by), reason: c.reason, at: c.at, seen: c.seen,
+      kind: c.kind, revoked: c.revoked, revokedAt: c.revokedAt,
+    }));
+  }
+
   // ---- access requests: someone without a code asks, with their name and a short message
   request({ pc, name, message, pcName, os: osName }, ip) {
     if (!validPc(pc)) return { ok: false, error: 'This copy sent a bad request. Update it and try again.' };
     const who = clip(name, 40);
     if (!who) return { ok: false, error: 'Type your name first.' };
+    if (this.isRemoved(pc)) return this.removedError();
     const now = Date.now();
     const recent = (this.asks.get(ip) || []).filter(t => now - t < 3600000);
     if (recent.length >= 5) return { ok: false, error: 'Too many requests from this network. Try again in an hour.' };
@@ -246,6 +365,7 @@ class Hub {
       if (what === 'request') return this.request(body || {}, ip);
       if (what === 'request-status') return this.requestStatus(body || {});
       if (what === 'request-cancel') return this.cancelRequest(body || {});
+      if (what === 'check') return this.check(body || {});
     } catch (e) {
       this.log(`license hub: ${e.message}`);
       return { ok: false, error: 'The activation server had a problem. Try again in a minute.' };
@@ -253,9 +373,10 @@ class Hub {
     return { ok: false, error: 'Unknown request.' };
   }
 
-  redeem({ code, pc }, ip) {
+  redeem({ code, pc, pcName, os: osName, version }, ip) {
     if (this.wrongCodes(ip).length >= 10) return { ok: false, error: 'Too many wrong codes. Wait an hour, then try again.' };
     if (!validPc(pc)) return { ok: false, error: 'This copy sent a bad request. Update it and try again.' };
+    if (this.isRemoved(pc)) return this.removedError();
     const c = cleanCode(code);
     const rec = validCode(c) ? this.db.codes[c] : null;
     if (!rec || rec.cancelled) { this.wrong(ip); return { ok: false, error: 'That code doesn\'t exist or was cancelled. Check it with the person you got it from.' }; }
@@ -273,14 +394,18 @@ class Hub {
     }
     rec.used = { pc, at: rec.used ? rec.used.at : Date.now(), sid };
     const license = this.sign({ kind: rec.kind, pc, by: rec.by, code: c, sid });
+    this.gained(pc, { via: rec.kind === 'seller' ? 'seller-code' : 'code', code: c, by: rec.by, at: rec.used.at, kind: rec.kind, sid }, { pcName, os: osName, version });
     this.save();
     if (first) this.notify(`A copy was activated with code ${showCode(c)}${rec.kind === 'seller' ? ' as a seller copy' : ''}${seller ? ` (sold by ${seller.label || seller.sid})` : ''}.`);
     return { ok: true, kind: rec.kind, license, secret };
   }
 
   // A copy that was set up before copies were paid for asks to sell.
-  founder({ pc, since }) {
+  founder({ pc, since, pcName, os: osName, version }) {
     if (!validPc(pc)) return { ok: false, error: 'This copy sent a bad request.' };
+    const known = this.db.copies[pc];
+    if (known && known.revoked) return this.removedError();
+    if (known && known.kind === 'user') return { ok: false, blocked: true, error: 'Selling is turned off for this copy.' };
     let s = Object.values(this.db.sellers).find(x => x.pc === pc && x.kind === 'founder');
     if (s && s.blocked) return { ok: false, blocked: true, error: 'Selling is turned off for this copy.' };
     if (!s) {
@@ -296,6 +421,7 @@ class Hub {
     delete this.db.pending[pc];
     const secret = this.rekey(s);
     const license = this.sign({ kind: 'seller', pc, by: 'hub', code: 'founder', sid: s.sid, founder: true });
+    this.gained(pc, { via: 'founder', by: 'hub', kind: 'seller', sid: s.sid, at: known ? known.at : s.at }, { pcName, os: osName, version });
     this.save();
     return { ok: true, kind: 'seller', license, secret };
   }
@@ -305,6 +431,7 @@ class Hub {
     if (!lic || lic.kind !== 'seller' || !lic.sid) return { ok: false, error: 'This isn\'t a seller copy.' };
     const s = this.db.sellers[lic.sid];
     if (!s || s.pc !== lic.pc || !s.secret || sha256(secret) !== s.secret) return { ok: false, unknown: true, error: 'The activation server doesn\'t recognise this seller copy any more.' };
+    if (this.isRemoved(lic.pc)) return this.removedError();
     if (s.blocked) return { ok: false, blocked: true, error: 'Selling is turned off for this copy.' };
     s.seen = Date.now();
     return this.act(s.sid, action, { count, code, id, reason });
@@ -322,6 +449,7 @@ class Hub {
       if (action === 'unlock') {
         r.reason = reason === 'free' ? 'free' : 'paid';
         r.license = this.sign({ kind: 'user', pc: r.pc, by, code: `request:${r.id}`, reason: r.reason });
+        this.gained(r.pc, { via: 'request', name: r.name, by, reason: r.reason, at: r.doneAt, kind: 'user' }, { pcName: r.pcName, os: r.os });
         this.notify(`${r.name}'s copy was unlocked (${r.reason}) by ${this.sellerName(by)}.`);
       } else this.notify(`${r.name}'s request was declined by ${this.sellerName(by)}.`);
       this.save();
@@ -383,12 +511,14 @@ class Hub {
         sid: s.sid, kind: s.kind, label: s.label, blocked: s.blocked, at: s.at, seen: s.seen, ...k(s.sid),
       })),
       pending: Object.values(this.db.pending).sort((a, b) => b.at - a.at),
+      copies: this.copiesList(),
       totals: {
         sold: all.filter(c => c.used).length + unlocks.filter(r => r.reason !== 'free').length,
         free: unlocks.filter(r => r.reason === 'free').length,
         ready: all.filter(c => !c.used && !c.cancelled).length,
         sellers: Object.keys(this.db.sellers).length,
         waiting: this.waiting() + Object.keys(this.db.pending).length,
+        copies: Object.values(this.db.copies).filter(c => !c.revoked).length,
       },
     };
   }
@@ -397,7 +527,11 @@ class Hub {
     const s = this.db.sellers[sid];
     if (!s) return false;
     if (typeof label === 'string') s.label = label.slice(0, 40);
-    if (typeof blocked === 'boolean') s.blocked = blocked;
+    if (typeof blocked === 'boolean') {
+      s.blocked = blocked;
+      const c = this.db.copies[s.pc];
+      if (c && c.sid === s.sid && !c.revoked) c.kind = blocked ? 'user' : 'seller';
+    }
     this.save();
     return true;
   }
@@ -414,7 +548,10 @@ class Hub {
   // Lets a copy that asked (it was set up before paid copies, but too late or by hand) sell.
   allowPending(pc) {
     if (!this.db.pending[pc]) return false;
-    if (!Object.values(this.db.sellers).some(x => x.pc === pc && x.kind === 'founder')) this.newSeller('founder', pc);
+    let sl = Object.values(this.db.sellers).find(x => x.pc === pc && x.kind === 'founder');
+    if (!sl) sl = this.newSeller('founder', pc);
+    const c = this.db.copies[pc];
+    if (c) { c.kind = 'seller'; c.sid = sl.sid; }
     delete this.db.pending[pc];
     this.save();
     return true;
@@ -424,8 +561,9 @@ class Hub {
 
 // ---------------------------------------------------------------- this copy's license
 class License extends EventEmitter {
-  constructor({ dir, log = () => {}, hubUrl = HUB_URL, publicKey = PUBLIC_KEY, cutoff = FOUNDER_CUTOFF, pc = null, fetchImpl = null, onHubEvent = () => {} } = {}) {
+  constructor({ dir, log = () => {}, hubUrl = HUB_URL, publicKey = PUBLIC_KEY, cutoff = FOUNDER_CUTOFF, pc = null, fetchImpl = null, onHubEvent = () => {}, version = '' } = {}) {
     super();
+    this.version = String(version || '');
     this.dir = dir;
     this.log = log;
     this.onHubEvent = onHubEvent;
@@ -486,7 +624,39 @@ class License extends EventEmitter {
   }
 
   resolve() {
+    // The owner removed this copy's access: locked until the hub says otherwise.
+    if (this.state.revoked) { this.kind = 'none'; return; }
     this.kind = this.info && this.info.kind === 'seller' ? 'seller' : this.founder ? 'founder' : this.info ? 'user' : 'none';
+  }
+
+  // What this copy tells the hub about itself (shown only to the owner).
+  about() { return { pcName: clip(os.hostname(), 40), os: windowsName(), version: this.version }; }
+
+  // Every so often an activated (or removed) copy checks in with the hub. Only a clear answer
+  // changes anything: no answer, or a hub too old to know about check-ins, leaves things as they are.
+  async checkIn() {
+    if (this.kind === 'hub' || this.checkingIn) return;
+    if (this.kind === 'none' && !this.state.revoked) return;
+    this.checkingIn = true;
+    try {
+      const r = await this.call('check', { pc: this.pc, license: this.state.license, ...this.about() });
+      if (!r || !r.ok) return;
+      if (r.status === 'revoked') {
+        if (this.state.revoked) return;
+        this.state.revoked = Date.now();
+        this.resolve();
+        this.save();
+        this.emit('change');
+        this.emit('revoked');
+        return;
+      }
+      if (r.status !== 'active') return;
+      const was = !!this.state.revoked;
+      if (was) delete this.state.revoked;
+      if (r.license) this.accept(r, true);
+      else if (was) { this.resolve(); this.save(); this.emit('change'); }
+      if (was && this.kind !== 'none') this.emit('restored');
+    } catch { /* offline: the next check tries again */ } finally { this.checkingIn = false; }
   }
 
   async call(what, body) {
@@ -509,6 +679,7 @@ class License extends EventEmitter {
     if (!lic || lic.pc !== this.pc) return { ok: false, error: 'The activation server sent something this copy can\'t use. Update the app and try again.' };
     this.state.license = r.license;
     if (r.secret) this.state.secret = r.secret;
+    else if (lic.kind === 'user') delete this.state.secret;
     this.info = lic;
     this.resolve();
     if (this.kind === 'seller') { this.sellerStatus = 'ok'; this.sellerError = ''; }
@@ -585,11 +756,11 @@ class License extends EventEmitter {
     if (this.kind === 'hub') return { ok: false, error: 'This PC runs the activation server, so it never needs a code.' };
     if (!validCode(c)) return { ok: false, error: 'That doesn\'t look like a code. Codes have 8 letters and numbers, like K7Q2-M9XD.' };
     let r;
-    try { r = await this.call('redeem', { code: c, pc: this.pc }); } catch (e) {
+    try { r = await this.call('redeem', { code: c, pc: this.pc, ...this.about() }); } catch (e) {
       this.log(`license: activation failed: ${e.message}`);
       return { ok: false, error: 'Couldn\'t reach the activation server. Check this PC\'s internet connection and try again in a minute.' };
     }
-    if (!r.ok) return { ok: false, error: r.error || 'That code didn\'t work.' };
+    if (!r.ok) { if (r.revoked) this.checkIn(); return { ok: false, error: r.error || 'That code didn\'t work.' }; }
     return this.accept(r);
   }
 
@@ -598,7 +769,7 @@ class License extends EventEmitter {
     if (this.kind !== 'founder' || this.registering) return;
     this.registering = true;
     try {
-      const r = await this.call('founder', { pc: this.pc, since: this.state.founder.since });
+      const r = await this.call('founder', { pc: this.pc, since: this.state.founder.since, ...this.about() });
       if (r.ok && r.license) this.accept(r);
       else { this.sellerStatus = r.blocked ? 'blocked' : 'pending'; this.sellerError = r.error || ''; this.emit('change'); }
     } catch (e) {
@@ -626,6 +797,7 @@ class License extends EventEmitter {
         license: this.state.license, secret: this.state.secret, action, count: extra.count, code: extra.code, id: extra.id, reason: extra.reason,
       });
       if (r.blocked) { this.sellerStatus = 'blocked'; this.emit('change'); }
+      if (r.revoked) this.checkIn();
       this.noteRequests(r.requests);
       return r;
     } catch (e) {
@@ -638,6 +810,7 @@ class License extends EventEmitter {
       kind: this.kind, activated: this.activated, canSell: this.canSell, founder: this.founder || !!(this.info && this.info.founder),
       sellerId: (this.info && this.info.sid) || null, sellerStatus: this.kind === 'hub' ? 'ok' : this.sellerStatus,
       activatedAt: (this.info && this.info.at) || null, downloadUrl: DOWNLOAD_URL, keyFile: KEY_FILE,
+      revoked: !!this.state.revoked,
       // Access requests: this copy's own (when it isn't activated) and, for sellers, how many wait.
       request: this.state.request ? { name: this.state.request.name, at: this.state.request.at, status: this.state.request.status } : null,
       pcName: clip(os.hostname(), 40), osName: windowsName(),

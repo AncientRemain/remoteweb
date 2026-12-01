@@ -30,6 +30,7 @@ const COOKIE = 'beam_sid';
 const HEADER = 14;          // binary frame header: type u8, flags u8, seq u32, capture time f64
 const GRACE_MS = 25000;     // a dropped session waits this long for its page to come back
 const NOT_ACTIVATED = 'This copy of Beam Remote isn\'t activated yet. Open the app on the PC and enter its activation code.';
+const REMOVED = "The owner removed this copy's access to Beam Remote, so it can't be reached from other devices.";
 const KEY_GAP_MS = 250;     // keyframe requests closer together than this share one keyframe
 const KEY_RETRY_MS = 400;   // a page still waiting for a keyframe asks again after this long
 const HELLO_MS = 4000;      // time a new socket gets to say hello
@@ -111,6 +112,7 @@ class StreamServer extends EventEmitter {
     // Paid copies (license.js): an unactivated copy serves its page but nobody can sign in,
     // and the owner's copy answers other copies' activation requests.
     this.isActivated = () => true;
+    this.isRevoked = () => false; // the owner took this copy's access away
     this.licenseHub = null;
     this.status = { http: null, https: null, error: null };
     this.timers = [setInterval(() => this.beat(), HEARTBEAT_MS), setInterval(() => this.tick(), TICK_MS)];
@@ -158,6 +160,8 @@ class StreamServer extends EventEmitter {
   }
 
   embedOrigins() { return parseEmbedOrigins(this.config.get('security.embedOrigins')); }
+
+  lockedText() { return this.isRevoked() ? REMOVED : NOT_ACTIVATED; }
 
   // Pages on this PC itself (used by the embedding test page).
   ownOrigins() {
@@ -241,7 +245,7 @@ class StreamServer extends EventEmitter {
       return this.json(res, 200, this.licenseHub.handle(p.slice('/api/license/'.length), body, ip));
     }
     if (p === '/api/login' && req.method === 'POST') {
-      if (!this.isActivated()) return this.json(res, 200, { ok: false, error: NOT_ACTIVATED });
+      if (!this.isActivated()) return this.json(res, 200, { ok: false, error: this.lockedText() });
       if (!this.sameOrigin(req) && !this.embedOrigins().length) return this.json(res, 403, { ok: false, error: 'Blocked: request came from another website.' });
       let body;
       try { body = await readBody(req); } catch { return this.json(res, 413, { ok: false }); }
@@ -351,7 +355,7 @@ class StreamServer extends EventEmitter {
   // A new socket must say hello (or, for older pages, be signed in by cookie) before anything else.
   greet(ws, meta) {
     if (!this.isActivated()) {
-      try { ws.send(JSON.stringify({ t: 'auth-failed', message: NOT_ACTIVATED })); } catch { /* ignore */ }
+      try { ws.send(JSON.stringify({ t: 'auth-failed', message: this.lockedText() })); } catch { /* ignore */ }
       try { ws.close(4403, 'Not activated'); } catch { /* ignore */ }
       return;
     }

@@ -4,7 +4,7 @@ Stream your whole Windows PC to any web browser (phone, tablet, laptop, another 
 
 ## Install
 
-Run **`Beam-Remote-Setup-1.10.1.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
+Run **`Beam-Remote-Setup-1.10.2.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
 
 Windows may say "Windows protected your PC" because the app isn't code-signed. Click **More info → Run anyway**.
 
@@ -56,11 +56,13 @@ When a new version is out you hear about it, whatever the mode: a Windows notifi
 
 ## Activation and selling
 
-A new copy asks for an activation code the first time it starts. A code works once, on one PC; after that the copy keeps working, offline too, for good. Copies set up before 1.8.0 never need a code.
+A new copy asks for an activation code the first time it starts. A code works once, on one PC; after that the copy keeps working, offline too. Copies set up before 1.8.0 never need a code. Activated copies check in with the activation server when they open and every 15 minutes (sending the PC's name, Windows version and app version); if it can't be reached, nothing changes.
 
 No code? **Ask for access** sends a name and an optional message (plus the PC's name and Windows version, shown before sending). Sellers see the request and unlock it as paid or free, or decline it, and the copy activates by itself.
 
 Seller copies have a **Seller** tab (in red) to make codes, see which ones were used and unlock access requests. Every copy that existed before 1.8.0 is a seller copy.
+
+On the owner's PC (the activation server) the Seller tab also lists **every activated copy**: its PC name, Windows and app version, how it got access (which code and who sold it, an unlocked request, or an early copy), when it activated and when it last checked in. For each one the owner can give it a name, **make it a seller** or take selling away, and **remove its access** or give it back. A removed copy locks at its next check-in: anyone streaming is disconnected, remote access turns off, and it can't get back in with a new code or a request. Copies on versions before 1.10.2 show up too, but report their PC name and can be locked only after they update.
 
 ## Sound
 

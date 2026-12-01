@@ -97,8 +97,9 @@
       renderNav();
       if (!editing()) render();
       // The activation window follows: unlocked by someone, or the request was turned down.
+      if (!ACT.open && ST.license && ST.license.revoked && !ST.license.activated) openActivate();
       if (ACT.open && ST.license) {
-        if (ST.license.activated) activatedNow('Unlocked. Your copy is ready.');
+        if (ST.license.activated) activatedNow(ACT.mode === 'removed' ? 'Your access is back.' : 'Unlocked. Your copy is ready.');
         else if (ACT.mode === 'wait' && ST.license.request && ST.license.request.status !== 'pending') drawActivate('declined');
       }
     });
@@ -242,6 +243,16 @@
 
   $('#main').addEventListener('input', e => {
     const t = e.target;
+    // Seller tab, owner's PC: narrow the copies list as you type (no redraw, so typing isn't lost).
+    if (t.dataset.copyFilter !== undefined) {
+      SELL.copyFilter = t.value;
+      const q = t.value.trim().toLowerCase();
+      let shown = 0;
+      for (const el of document.querySelectorAll('.copies > .copy')) { const hit = !q || el.dataset.search.includes(q); el.hidden = !hit; if (hit) shown++; }
+      const none = document.querySelector('.copies > .none');
+      if (none) none.hidden = shown > 0;
+      return;
+    }
     if (t.dataset.log) t.nextElementSibling.textContent = `${mbps(fromSlider(+t.value))} Mbps`;
     else if (t.type === 'range' && t.dataset.key) t.nextElementSibling.textContent = `${t.value}×`;
     if (t.type === 'color') t.previousElementSibling.textContent = t.value;
@@ -260,6 +271,12 @@
     }
     if (t.dataset.hubLabel) {
       await beam.hubSeller(t.dataset.hubLabel, { label: t.value.trim() });
+      toast('Saved', 'ok');
+      return;
+    }
+    if (t.dataset.copyLabel) {
+      await beam.hubCopy(t.dataset.copyLabel, { label: t.value.trim() });
+      SELL.hub = await beam.hubOverview();
       toast('Saved', 'ok');
       return;
     }
@@ -819,6 +836,35 @@
   // given a seller code. Everything a seller needs to know is on this one page.
   const SELL = { data: null, hub: null, busy: false, error: '', status: '', at: 0, showSold: false };
   const day = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const agoText = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : day(t); };
+
+  // Owner's PC: every PC that activated, how it got access, and what it may do.
+  function copiesHtml(H) {
+    const list = H.copies || [];
+    if (!list.length) return '<div class="card empty">No copies activated yet. Every PC that activates shows up here with its name.</div>';
+    const how = c => (c.via === 'founder' ? 'Had it before it was paid for'
+      : c.via === 'request' ? `Asked for access, unlocked ${c.reason === 'free' ? 'for free' : 'as paid'} by ${esc(c.by)}`
+        : `${c.via === 'seller-code' ? 'Seller code' : 'Code'}${c.code ? ` ${esc(c.code)}` : ''} from ${esc(c.by)}`);
+    const row = c => {
+      const auto = c.name || c.pcName || 'Unknown PC';
+      const search = `${c.label} ${c.name} ${c.pcName} ${c.code} ${c.by}`.toLowerCase();
+      const q = (SELL.copyFilter || '').trim().toLowerCase();
+      return `<div class="copy ${c.revoked ? 'off' : ''}" data-search="${esc(search)}" ${q && !search.includes(q) ? 'hidden' : ''}>
+        <div class="who">
+          <input class="input" data-copy-label="${esc(c.pc)}" value="${esc(c.label)}" placeholder="${esc(auto)}" maxlength="40" aria-label="Name for this copy" title="A name only you see">
+          <span class="meta">${c.pcName ? `PC <b>${esc(c.pcName)}</b>` : 'PC name not known yet'}${c.os ? ` · ${esc(c.os)}` : ''}${c.version ? ` · version ${esc(c.version)}` : ''}${c.name && c.label ? ` · asked as ${esc(c.name)}` : ''}</span>
+          <span class="meta">${how(c)} · activated ${day(c.at)} · ${c.seen ? `last seen ${agoText(c.seen)}` : 'not seen since it activated'}</span>
+        </div>
+        <span class="state"><span class="dot ${c.revoked ? 'bad' : c.kind === 'seller' ? 'sell' : 'good'}"></span>${c.revoked ? 'Access removed' : c.kind === 'seller' ? 'Seller' : 'Has access'}</span>
+        <div class="acts">
+          ${c.revoked ? '' : `<button class="btn small" data-action="copy-kind" data-pc="${esc(c.pc)}" data-kind="${c.kind === 'seller' ? 'user' : 'seller'}">${c.kind === 'seller' ? 'Remove seller' : 'Make seller'}</button>`}
+          <button class="btn small ${c.revoked ? 'primary' : 'danger'}" data-action="copy-access" data-pc="${esc(c.pc)}" data-revoke="${c.revoked ? '0' : '1'}">${c.revoked ? 'Give access back' : 'Remove access'}</button>
+        </div></div>`;
+    };
+    const q = SELL.copyFilter || '';
+    return `${list.length > 6 ? `<input class="input copy-filter" type="search" data-copy-filter="1" value="${esc(q)}" placeholder="Search by name, PC name or code" aria-label="Search copies">` : ''}
+      <div class="card rows copies">${list.map(row).join('')}<div class="none empty" hidden>No copy matches.</div></div>`;
+  }
 
   async function loadSell(force) {
     if (SELL.busy || (!force && SELL.at && Date.now() - SELL.at < 8000)) return;
@@ -902,7 +948,9 @@
         <div class="stat"><span class="l">Copies sold</span><span class="v">${H.totals.sold}</span></div>
         <div class="stat"><span class="l">Given free</span><span class="v">${H.totals.free}</span></div>
         <div class="stat"><span class="l">Codes ready</span><span class="v">${H.totals.ready}</span></div>
+        <div class="stat"><span class="l">Copies with access</span><span class="v">${H.totals.copies}</span></div>
         <div class="stat"><span class="l">Waiting for you</span><span class="v">${H.totals.waiting}</span></div></div></div>`)}
+      ${section('Copies', `Every PC that activated Beam Remote: ${H.totals.copies} with access. Names you type are only for you. Changes reach a copy the next time it checks in, within 15 minutes while it's on and online. PC names show once a copy runs 1.10.2 or newer.`, copiesHtml(H))}
       ${section('Sellers', 'Everyone who can make codes. The names are only for you; sellers never see them.', sellersHtml(H))}
       ${section('Seller settings', '', `<div class="card">
         <div class="field"><div class="lab"><b>Price</b><p>Shown to every seller.</p></div><div class="ctl"><input class="input" data-hub="price" value="${esc(H.settings.price)}" maxlength="20"></div></div>
@@ -961,6 +1009,7 @@
   function openActivate(closable = false) {
     ACT.closable = closable;
     const q = ST.license.request;
+    if (ST.license.revoked) return drawActivate('removed');
     drawActivate(q && q.status === 'pending' ? 'wait' : q && (q.status === 'declined' || q.status === 'gone') ? 'declined' : 'code');
   }
 
@@ -987,6 +1036,11 @@
         <p>Waiting for someone to unlock this copy. This updates by itself, and the app keeps checking from the tray if you close this window.</p>
         <div class="act-req"><div><span>Name</span><b>${esc(q.name)}</b></div><div><span>Sent</span><b>${q.at ? `${day(q.at)}, ${clock(q.at)}` : ''}</b></div></div>
         <div class="foot"><button class="btn ghost" data-req-cancel="1">Cancel request</button><span class="grow"></span><button class="btn" data-act-mode="code">I have a code</button></div>`;
+    } else if (mode === 'removed') {
+      html = `<div class="act-icon">${icon('alert')}</div><h2>Access removed</h2>
+        <p>The owner removed this copy's access to Beam Remote, so it can't be used or reached from other devices. If you think that's a mistake, talk to the person you got it from.</p>
+        <p class="act-sent">If they give access back, this copy unlocks by itself. It checks every 15 minutes while it's open.</p>
+        <div class="foot">${cancel}<button class="btn" data-quit="1">Quit Beam Remote</button></div>`;
     } else if (mode === 'declined') {
       html = `<div class="act-icon">${icon('alert')}</div><h2>Request not accepted</h2>
         <p>Nobody unlocked this copy. You can send a new request, or type a code if you have one.</p>
@@ -997,6 +1051,7 @@
         <p>Type the activation code that came with your copy. Each code works on one PC.</p>
         <input class="input code-input" id="act-code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false" aria-label="Activation code">
         <p class="act-msg" id="act-msg" role="alert"></p>
+        <p class="act-sent">Activating sends this PC's name (<b>${esc(L.pcName)}</b>), ${esc(L.osName)} and the app version to the activation server, and the app checks in with it now and then.</p>
         <div class="foot"><button class="btn ghost" data-act-mode="${waiting ? 'wait' : 'ask'}">${waiting ? 'Back to my request' : 'No code? Ask for access'}</button><span class="grow"></span>${cancel}<button class="btn primary" data-act-go="1">Activate</button></div>`;
     }
     modal(html, onActivateClick);
@@ -1077,9 +1132,10 @@
       user: ['good', 'Activated', 'Got a seller code? Enter it to sell copies too.'],
       none: ['bad', 'Not activated', 'Enter the code that came with your copy.'],
     };
-    const [dot, label, msg] = map[L.kind] || map.none;
+    const [dot, label, msg] = L.revoked ? ['bad', 'Access removed', 'The owner removed this copy\'s access. It unlocks by itself if they give it back.'] : map[L.kind] || map.none;
     return `<div class="card"><div class="statusline"><span class="dot ${dot}"></span><span class="label">${label}</span><span class="msg">${msg}</span>
-      ${L.kind === 'user' || L.kind === 'none' ? '<button class="btn small" data-action="activate">Enter a code</button>' : ''}${L.canSell ? '<button class="btn small" data-page-go="seller">Seller tab</button>' : ''}</div></div>`;
+      ${!L.revoked && (L.kind === 'user' || L.kind === 'none') ? '<button class="btn small" data-action="activate">Enter a code</button>' : ''}${L.canSell ? '<button class="btn small" data-page-go="seller">Seller tab</button>' : ''}</div>
+      ${L.kind !== 'hub' && L.activated ? '<p class="act-note">This copy checks in with the activation server now and then, sending this PC\'s name, Windows version and app version.</p>' : ''}</div>`;
   }
 
   const PAGE_FNS = () => ({ home: pageHome, seller: pageSeller, remote: pageRemote, quality: pageQuality, security: pageSecurity, controllers: pageControllers, browser: pageBrowser, appearance: pageAppearance, app: pageApp, guide: pageGuide });
@@ -1361,6 +1417,24 @@
       }
       case 'req-history': SELL.showHandled = !SELL.showHandled; render(); break;
       case 'hub-seller': await beam.hubSeller(b.dataset.sid, { blocked: b.dataset.blocked === '1' }); SELL.hub = await beam.hubOverview(); render(); break;
+      case 'copy-kind': {
+        const c = ((SELL.hub && SELL.hub.copies) || []).find(x => x.pc === b.dataset.pc);
+        const who = c ? c.label || c.name || c.pcName || 'That copy' : 'That copy';
+        await beam.hubCopy(b.dataset.pc, { kind: b.dataset.kind });
+        SELL.hub = await beam.hubOverview(); render();
+        toast(b.dataset.kind === 'seller' ? `${who} can sell once their copy checks in (within 15 minutes while it's on).` : `${who} can't make codes any more.`, 'ok');
+        break;
+      }
+      case 'copy-access': {
+        const revoke = b.dataset.revoke === '1';
+        const c = ((SELL.hub && SELL.hub.copies) || []).find(x => x.pc === b.dataset.pc);
+        const who = c ? c.label || c.name || c.pcName || 'this copy' : 'this copy';
+        if (revoke && !confirm(`Remove access for ${who}?\n\nTheir copy locks the next time it checks in (within 15 minutes while it's on): anyone streaming is disconnected and remote access turns off. You can give access back later.`)) break;
+        await beam.hubCopy(b.dataset.pc, { revoked: revoke });
+        SELL.hub = await beam.hubOverview(); render();
+        toast(revoke ? `${who} loses access the next time it checks in.` : `${who} gets access back the next time it checks in.`, 'ok');
+        break;
+      }
       case 'hub-pending': await beam.hubPending(b.dataset.pc, b.dataset.allow === '1'); SELL.hub = await beam.hubOverview(); render(); break;
       case 'activate': openActivate(true); break;
       case 'open': beam.openExternal(url); break;

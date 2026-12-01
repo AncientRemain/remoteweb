@@ -94,7 +94,7 @@ async function boot() {
   // The test switches only work when running from source, never in the installed app.
   const dev = !app.isPackaged;
   license = new License({
-    dir: USER_DIR, log: dbg,
+    dir: USER_DIR, log: dbg, version: VERSION,
     onHubEvent: text => auth.record('license', text),
     ...(dev && process.env.BEAM_LICENSE_HUB ? { hubUrl: process.env.BEAM_LICENSE_HUB } : {}),
     ...(dev && process.env.BEAM_LICENSE_PUBKEY ? { publicKey: process.env.BEAM_LICENSE_PUBKEY } : {}),
@@ -118,6 +118,7 @@ async function boot() {
     config, auth, webDir: WEB_DIR, assetsDir: ASSETS, userDir: USER_DIR, version: VERSION, getWelcome: welcomeFor,
   });
   server.isActivated = () => license.activated;
+  server.isRevoked = () => !!license.public().revoked;
   server.licenseHub = license.hub;
   // Copies set up before paid copies existed ask the activation server to let them sell.
   const askToSell = () => { if (license.kind === 'founder') license.registerFounder(); };
@@ -132,6 +133,20 @@ async function boot() {
   license.on('request', r => notifyPc(`${appName()}: ${r.name} is asking for access`, r.message ? `"${r.message}" Unlock it as paid or free in the Seller tab.` : 'Unlock it as paid or free in the Seller tab.', openSeller));
   license.on('requests', list => notifyPc(`${appName()}: ${list.length === 1 ? `${list[0].name} is asking for access` : `${list.length} people are asking for access`}`, 'Unlock as paid or free in the Seller tab.', openSeller));
   license.on('unlocked', () => notifyPc(`${appName()} is unlocked`, 'Your copy is ready. Open the app to finish setting it up.', showWindow));
+  // Activated copies check in with the activation server, so the owner sees them and can change
+  // what they may do. A copy whose access was removed locks: nobody connected stays connected.
+  setTimeout(() => license.checkIn(), 10000);
+  setInterval(() => license.checkIn(), 15 * 60000);
+  license.on('revoked', () => {
+    auth.record('license', 'The owner removed this copy\'s access. Remote access was turned off and connected devices were disconnected.');
+    server.kickAll('This copy of Beam Remote no longer has access.');
+    tunnel.stop();
+    notifyPc(`${appName()} was locked`, 'The owner removed this copy\'s access. Talk to the person you got it from.', showWindow);
+  });
+  license.on('restored', () => {
+    auth.record('license', 'The owner gave this copy its access back.');
+    notifyPc(`${appName()} is unlocked again`, 'Your access is back. Turn on remote access to connect from other devices.', showWindow);
+  });
   // Game controllers -> virtual Xbox controllers (helper + driver; see gamepad.js).
   pads = new Gamepads({ exe: path.join(ASSETS, 'beam-pad.exe').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`), log: dbg });
   pads.on('pad', p => server.send(p.clientId, { t: 'pad', i: p.index, player: p.player || 0, error: p.error || null }));
@@ -1311,6 +1326,7 @@ handle('beam:licenseCancelRequest', () => license.cancelRequest());
 handle('beam:hubOverview', () => (license.hub ? license.hub.overview() : null));
 handle('beam:hubSeller', (sid, changes) => (license.hub ? license.hub.setSeller(String(sid), changes || {}) : false));
 handle('beam:hubSettings', changes => (license.hub ? license.hub.setSettings(changes || {}) : null));
+handle('beam:hubCopy', (pc, changes) => (license.hub ? license.hub.setCopy(String(pc), changes || {}) : false));
 handle('beam:hubPending', (pc, allow) => (license.hub ? (allow ? license.hub.allowPending(String(pc)) : license.hub.dismissPending(String(pc))) : false));
 handle('beam:firewallFix', () => fixFirewall());
 handle('beam:quit', () => { quit(); return true; });
