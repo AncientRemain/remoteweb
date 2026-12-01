@@ -30,6 +30,7 @@
     power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/>',
     x: '<path d="M18 6L6 18M6 6l12 12"/>',
     activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    pin: '<path d="M12 17v5"/><path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2v.8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
     gamepad: '<path d="M6 12h4M8 10v4"/><path d="M15 13h.01M18 11h.01"/><path d="M17.3 6H6.7a4 4 0 0 0-4 3.6l-.9 7.1a2.5 2.5 0 0 0 4.6 1.6L7.5 17h9l1.1 1.3a2.5 2.5 0 0 0 4.6-1.6l-.9-7.1a4 4 0 0 0-4-3.6z"/>',
     eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c5 0 9 4.6 10 7-.5 1.2-1.4 2.6-2.7 3.9M6.5 6.5C4.3 7.9 2.7 10 2 12c1 2.4 5 7 10 7 1.6 0 3.1-.4 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   };
@@ -435,7 +436,7 @@
       case 'controllers':
         S.controllers = { allowed: !!m.allowed, driver: m.driver };
         if (!S.controllers.allowed) for (const index of [...PADS.keys()]) padRemove(index);
-        updateTouchPad(); buildToolbar();
+        updateTouchPad(); updateKeyPad(); buildToolbar();
         break;
       case 'cover': {
         const before = S.cover && S.cover.mode;
@@ -570,14 +571,14 @@
     clearTimeout(S.startTimer);
     S.captureRetries = 0;
     if (S.transport === 'webrtc') rememberRtc(false); // direct works on this network
-    updateTouchPad();
+    updateTouchPad(); updateKeyPad();
     clearTimeout(S.fallbackTimer);
     hideOverlay();
     layout();
     if (!S.announced) {
       S.announced = true;
       toast(`Connected · ${S.transport === 'webrtc' ? 'direct (WebRTC)' : 'web stream (WebSocket)'}`);
-      if (cfg('toolbar') !== 'hidden') showToolbar(3000);
+      if (cfg('toolbar') !== 'hidden') showToolbar(4000);
     }
     if (S.reloadedNote) { toast(`Your PC was updated to ${S.reloadedNote}, so this page reloaded itself to match.`); S.reloadedNote = null; }
   }
@@ -1171,14 +1172,16 @@
     tb.classList.toggle('bottom', cfg('toolbar') === 'bottom');
     const edge = $('#edge');
     edge.classList.toggle('bottom', cfg('toolbar') === 'bottom');
-    edge.hidden = cfg('toolbar') === 'hidden' || !isTouch;
+    edge.classList.toggle('touch', isTouch);
+    edge.hidden = cfg('toolbar') === 'hidden';
+    applyPin();
     updateCursorStyle();
     layout();
     renderHud();
     if (S.pc) for (const r of S.pc.getReceivers()) applyBuffer(r);
     applyVolume();
     applyPicture();
-    updateTouchPad();
+    updateTouchPad(); updateKeyPad();
   }
 
   function updateCursorStyle() {
@@ -1207,14 +1210,16 @@
     const el = mediaEl();
     const [w, h] = mediaSize();
     if (!w || !h) return;
-    const vw = innerWidth, vh = innerHeight;
+    const pad = pinnedSpace();
+    const padT = cfg('toolbar') === 'bottom' ? 0 : pad, padB = cfg('toolbar') === 'bottom' ? pad : 0;
+    const vw = innerWidth, vh = innerHeight - padT - padB;
     const mode = cfg('scaleMode');
     const s = mode === 'fill' ? Math.max(vw / w, vh / h) : mode === 'native' ? 1 / (devicePixelRatio || 1) : Math.min(vw / w, vh / h);
     const V = S.view;
     const W = w * s * V.zoom, H = h * s * V.zoom;
-    if (V.zoom === 1 && mode !== 'native') { V.left = (vw - W) / 2; V.top = (vh - H) / 2; } else {
+    if (V.zoom === 1 && mode !== 'native') { V.left = (vw - W) / 2; V.top = padT + (vh - H) / 2; } else {
       V.left = W <= vw ? (vw - W) / 2 : clamp(V.left, vw - W, 0);
-      V.top = H <= vh ? (vh - H) / 2 : clamp(V.top, vh - H, 0);
+      V.top = H <= vh ? padT + (vh - H) / 2 : clamp(V.top, padT + vh - H, padT);
     }
     V.W = W; V.H = H;
     el.style.width = `${W}px`;
@@ -1261,6 +1266,7 @@
       for (const b of S.buttons) sendInput(['b', b, 0]);
     }
     S.pressed.clear(); S.buttons.clear();
+    kcRelease();
   }
   const active = () => !$('#stream').hidden && S.gotFrame && $('#overlay').classList.contains('gone');
   const uiTarget = t => t && t.closest && t.closest('#toolbar, #pop, #panel, #overlay, #unmute, #tpad');
@@ -1271,10 +1277,12 @@
     return code;
   };
   addEventListener('keydown', e => {
+    if (S.kcBinding) return; // the next key is being picked as a keybind
     if (!active()) return;
     if (PAUSE.swallow === e.timeStamp) { e.preventDefault(); return; }
     if (e.ctrlKey && e.altKey && e.shiftKey) {
       if (e.code === 'KeyM') { e.preventDefault(); toggleToolbar(); return; }
+      if (e.code === 'KeyG') { e.preventDefault(); if (!e.repeat) toggleKeyController(); return; }
       if (e.code === 'KeyS') { e.preventDefault(); cycleStats(); return; }
       if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
       if (e.code === 'KeyP') { e.preventDefault(); screenshot(); return; }
@@ -1284,6 +1292,7 @@
     if (t && t !== document.body && t.id !== 'kbd' && (t.closest('#panel, #pop') || /INPUT|TEXTAREA|SELECT/.test(t.tagName))) return;
     if (t && t.id === 'kbd' && (!e.code || e.key === 'Unidentified' || e.keyCode === 229 || S.composing)) return;
     if (!e.code) return;
+    if (kcActive() && kcKey(e)) return;
     e.preventDefault();
     const code = mapCode(e.code, e);
     const ctrl = e.ctrlKey || (cfg('metaAsCtrl') && e.metaKey);
@@ -1295,6 +1304,7 @@
     sendInput(['k', code, 1]);
   }, true);
   addEventListener('keyup', e => {
+    if (KC.held.has(e.code)) { e.preventDefault(); KC.held.delete(e.code); kcPush(); return; }
     const code = mapCode(e.code, e);
     if (!S.pressed.has(code)) return;
     e.preventDefault();
@@ -1338,14 +1348,13 @@
   stage.addEventListener(rawMoves ? 'pointerrawupdate' : 'mousemove', e => {
     if (!active() || (rawMoves && e.pointerType !== 'mouse')) return;
     if (document.pointerLockElement === stage) {
+      if (kcMouse()) { KC.hist.push([performance.now(), e.movementX, e.movementY]); return; }
       S.rel.x += e.movementX; S.rel.y += e.movementY;
       const dx = Math.trunc(S.rel.x), dy = Math.trunc(S.rel.y);
       if (dx || dy) { S.rel.x -= dx; S.rel.y -= dy; sendInput(['m', dx, dy], true); }
       return;
     }
-    const tbAt = cfg('toolbar');
-    if (tbAt === 'top' && e.clientY <= 3) showToolbar();
-    if (tbAt === 'bottom' && e.clientY >= innerHeight - 4) showToolbar();
+    nearToolbar(e.clientX, e.clientY);
     if (cfg('mouseMode') === 'relative') return;
     if (cfg('scaleMode') === 'native' && (S.view.W > innerWidth || S.view.H > innerHeight)) {
       if (S.view.W > innerWidth) S.view.left = -(e.clientX / innerWidth) * (S.view.W - innerWidth);
@@ -1363,11 +1372,18 @@
     closePop();
     e.preventDefault();
     if (cfg('mouseMode') === 'relative' && document.pointerLockElement !== stage) { lockPointer(); return; }
+    if (kcMouse() && document.pointerLockElement !== stage) { lockPointer(); return; }
+    if (kcActive()) {
+      const code = `Mouse${e.button}`;
+      if (kcBound(code)) { KC.held.add(code); kcPush(); return; }
+      if (cfg('keyControllerPass') === false) return;
+    }
     S.buttons.add(e.button);
     if (document.pointerLockElement === stage) sendInput(['b', e.button, 1]);
     else { const p = norm(e.clientX, e.clientY); if (p) sendInput(['b', e.button, 1, r5(p.x), r5(p.y)]); }
   });
   addEventListener('mouseup', e => {
+    if (KC.held.delete(`Mouse${e.button}`)) { kcPush(); return; }
     if (!S.buttons.has(e.button)) return;
     S.buttons.delete(e.button);
     if (document.pointerLockElement === stage) sendInput(['b', e.button, 0]);
@@ -1378,6 +1394,7 @@
   stage.addEventListener('wheel', e => {
     if (!active()) return;
     e.preventDefault();
+    if (kcActive() && kcWheel(e.deltaY)) return;
     const mult = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
     const speed = Number(cfg('scrollSpeed')) || 1;
     const inv = cfg('invertScroll') ? -1 : 1;
@@ -1408,6 +1425,7 @@
     hint.hidden = !locked;
     if (locked) { hint.style.animation = 'none'; void hint.offsetWidth; hint.style.animation = ''; }
     if (!locked) for (const b of [...S.buttons]) { sendInput(['b', b, 0]); S.buttons.delete(b); }
+    if (!locked) kcUnlock();
   });
 
   // touch
@@ -1557,7 +1575,7 @@
       ${S.displays.length > 1 ? `<button class="tb-btn" data-act="display" title="Switch screen">${icon('monitor')}</button>` : ''}
       ${isTouch ? `<button class="tb-btn" data-act="keyboard" title="Keyboard">${icon('keyboard')}</button>` : ''}
       <button class="tb-btn" data-act="keys" title="Special keys">${icon('command')}</button>
-      ${S.controllers && S.controllers.allowed && (PADS.size || gamepads().length || isTouch) ? `<button class="tb-btn ${[...PADS.values()].some(p => p.player) ? 'on' : ''}" data-act="pads" title="Controllers">${icon('gamepad')}</button>` : ''}
+      ${S.controllers && S.controllers.allowed && S.control ? `<button class="tb-btn ${[...PADS.values()].some(p => p.player) ? 'on' : ''}" data-act="pads" title="Controllers">${icon('gamepad')}</button>` : ''}
       ${S.cover && S.cover.allow ? `<button class="tb-btn ${S.cover.mode !== 'normal' && !S.cover.peek ? 'on' : ''}" data-act="cover" title="What this PC's monitor shows">${icon('eyeoff')}</button>` : ''}
       <button class="tb-btn" data-act="clipboard" title="Clipboard and typing">${icon('clipboard')}</button>
       ${isTouch ? '' : `<button class="tb-btn ${locked ? 'on' : ''}" data-act="mouse" title="${locked ? 'Mouse locked for games (click to unlock)' : 'Lock mouse for games'}">${icon(locked ? 'lock' : 'mouse')}</button>`}
@@ -1566,6 +1584,7 @@
       <button class="tb-btn ${statsOn ? 'on' : ''}" data-act="stats" title="Stats overlay (Ctrl+Alt+Shift+S)">${icon('activity')}</button>
       <button class="tb-btn" data-act="fullscreen" title="Full screen (Ctrl+Alt+Shift+F)">${icon(fs ? 'shrink' : 'expand')}</button>
       <button class="tb-btn" data-act="settings" title="Settings">${icon('sliders')}</button>
+      <button class="tb-btn ${pinned() ? 'on' : ''}" data-act="pin" title="${pinned() ? 'Toolbar kept open (click to let it hide)' : 'Keep the toolbar open'}">${icon('pin')}</button>
       <div class="tb-sep"></div>
       <button class="tb-btn danger" data-act="power" title="Disconnect">${icon('power')}</button>`;
     renderToolbarStats();
@@ -1583,25 +1602,58 @@
     if (act === 'stats') cycleStats();
     if (act === 'fullscreen') toggleFullscreen();
     if (act === 'settings') openPanel();
+    if (act === 'pin') { setClient('toolbarPin', !pinned()); if (!pinned()) showToolbar(1500); }
   });
   $('#toolbar').addEventListener('mouseenter', () => { S.tbHover = true; clearTimeout(S.tbTimer); });
-  $('#toolbar').addEventListener('mouseleave', () => { S.tbHover = false; showToolbar(1200); });
-  $('#edge').addEventListener('click', () => toggleToolbar());
-  $('#edge').addEventListener('touchstart', e => { e.preventDefault(); toggleToolbar(); }, { passive: false });
+  $('#toolbar').addEventListener('mouseleave', () => { S.tbHover = false; showToolbar(1800); });
+  const edgeEl = $('#edge');
+  edgeEl.addEventListener('mouseenter', () => showToolbar(2500)); // a real mouse only: touches are stopped below
+  edgeEl.addEventListener('click', () => showToolbar(isTouch ? 6000 : 3000));
+  edgeEl.addEventListener('touchstart', e => { e.preventDefault(); showToolbar(6000); }, { passive: false });
+  document.documentElement.addEventListener('mouseleave', () => { edgeEl.classList.remove('near'); S.tbMouse = null; });
 
+  function pinned() { return cfg('toolbarPin') === true && cfg('toolbar') !== 'hidden'; }
+  // Room a pinned toolbar takes from the picture: its height plus the gaps around it.
+  function pinnedSpace() { return pinned() ? ($('#toolbar').offsetHeight || 42) + 16 : 0; }
+  function applyPin() {
+    const tb = $('#toolbar');
+    tb.classList.toggle('pinned', pinned());
+    if (pinned()) { clearTimeout(S.tbTimer); tb.classList.add('show'); }
+    $('#edge').classList.toggle('off', tb.classList.contains('show'));
+  }
+  // Called on every mouse move over the picture.
+  function nearToolbar(x, y) {
+    const at = cfg('toolbar');
+    if (at === 'hidden' || pinned()) return;
+    const fromEdge = at === 'bottom' ? innerHeight - 1 - y : y;
+    if (fromEdge <= 8) showToolbar();
+    const near = fromEdge < 110;
+    if (near !== edgeEl.classList.contains('near')) edgeEl.classList.toggle('near', near);
+    S.tbMouse = [x, y];
+  }
+  // The mouse is on or just around the open toolbar, so overshooting it a little does not make it hide.
+  function mouseByToolbar() {
+    if (!S.tbMouse) return false;
+    const [x, y] = S.tbMouse, r = $('#toolbar').getBoundingClientRect();
+    return x > r.left - 60 && x < r.right + 60 && y > r.top - 60 && y < r.bottom + 60;
+  }
   function showToolbar(ms = 2500) {
     const tb = $('#toolbar');
     tb.classList.add('show');
+    $('#edge').classList.add('off');
     clearTimeout(S.tbTimer);
-    S.tbTimer = setTimeout(hideToolbar, ms);
+    if (!pinned()) S.tbTimer = setTimeout(hideToolbar, ms);
   }
   function hideToolbar() {
-    if (S.tbHover || S.popFor || !$('#panel').hidden) { S.tbTimer = setTimeout(hideToolbar, 1500); return; }
+    if (pinned()) return;
+    if (S.tbHover || S.popFor || !$('#panel').hidden || mouseByToolbar()) { S.tbTimer = setTimeout(hideToolbar, S.tbHover || mouseByToolbar() ? 700 : 1500); return; }
     $('#toolbar').classList.remove('show');
+    $('#edge').classList.remove('off');
   }
   function toggleToolbar() {
     const tb = $('#toolbar');
-    if (tb.classList.contains('show')) { closePop(); tb.classList.remove('show'); } else showToolbar(isTouch ? 6000 : 3000);
+    if (pinned()) { closePop(); return; }
+    if (tb.classList.contains('show')) { closePop(); tb.classList.remove('show'); $('#edge').classList.remove('off'); } else showToolbar(isTouch ? 6000 : 3000);
   }
   function cycleStats() {
     const order = ['compact', 'full', 'off'];
@@ -2039,7 +2091,9 @@
         : '<p class="pop-note">Connect a controller to this device (USB or Bluetooth) and press any button. It works on the PC as an Xbox controller.</p>')
         + (S.controllers && S.controllers.driver === 'missing' ? '<p class="pop-note">Your PC needs its one-time controller driver: on the PC, open the app, then Controllers, Install controller driver.</p>' : '')
         + `<button class="menu-item" data-padopt="vibration"><span>Vibration</span><small>${cfg('controllerVibration') === false ? 'Off' : 'On'}</small></button>`
-        + (isTouch ? `<button class="menu-item ${cfg('touchController') === true ? 'active' : ''}" data-padopt="touch"><span>On-screen controller</span><small>${cfg('touchController') === true ? 'Shown' : 'Hidden'}</small></button>` : '');
+        + (isTouch ? `<button class="menu-item ${cfg('touchController') === true ? 'active' : ''}" data-padopt="touch"><span>On-screen controller</span><small>${cfg('touchController') === true ? 'Shown' : 'Hidden'}</small></button>` : '')
+        + (hasKeyboard() ? `<h4>Keyboard and mouse</h4><button class="menu-item ${cfg('keyController') === true ? 'active' : ''}" data-padopt="keys"><span>Use as a controller</span><small>${cfg('keyController') === true ? 'On' : 'Off'} · Ctrl+Alt+Shift+G</small></button>
+        <button class="menu-item" data-open="controller"><span>Change keybinds…</span></button>` : '');
     } else if (kind === 'cover') {
       const cv = S.cover || { choices: [] };
       html = '<h4>This PC\'s monitor</h4>' + cv.choices.map(c => `<button class="menu-item ${c.id === cv.mode ? 'active' : ''}" data-cover="${esc(c.id)}"><span>${esc(c.label)}</span></button>`).join('')
@@ -2121,6 +2175,7 @@
     else if (d.cap === 'pip') { closePop(); togglePip(); }
     else if (d.padopt === 'vibration') { closePop(); setClient('controllerVibration', cfg('controllerVibration') === false); toast(`Controller vibration ${cfg('controllerVibration') === false ? 'off' : 'on'}`); }
     else if (d.padopt === 'touch') { closePop(); setClient('touchController', cfg('touchController') !== true); }
+    else if (d.padopt === 'keys') { closePop(); toggleKeyController(); }
     else if (d.open) { closePop(); openPanel(d.open); }
     else if (d.display) { send({ t: 'display', id: d.display }); S.display = d.display; closePop(); toast('Switching screen…'); }
     else if (d.key != null) { sendInput(['c', KEYS[+d.key][1]]); }
@@ -2167,11 +2222,12 @@
 
   // ------------------------------------------------------------ settings drawer
   const TABS = [
-    ['stream', 'Stream'], ['controls', 'Controls'], ['display', 'Picture'], ['overlay', 'Overlay'], ['about', 'About'],
+    ['stream', 'Stream'], ['controls', 'Controls'], ['controller', 'Controller'], ['display', 'Picture'], ['overlay', 'Overlay'], ['about', 'About'],
   ];
   const TAB_KEYS = {
     stream: ['client.latency', 'stream.resolution', 'stream.fps', 'stream.bitrateKbps', 'stream.codec', 'stream.audio', 'stream.audioQuality', 'stream.contentHint', 'stream.degradation', 'client.autoQuality'],
     controls: ['client.mouseMode', 'client.touchMode', 'client.localCursor', 'client.scrollSpeed', 'client.invertScroll', 'client.clipboardSync', 'client.controllerVibration', 'client.touchController'],
+    controller: ['client.keyController', 'client.keyControllerMouse', 'client.keyControllerSens', 'client.keyControllerBoost', 'client.keyControllerInvert', 'client.keyControllerPass'],
     display: ['client.scaleMode', 'client.smoothing', 'client.toolbar', 'client.sound', 'client.volume', 'client.nightMode', 'client.lowAway', 'client.lowIdle', 'client.pauseHidden', 'client.pauseIdle'],
     overlay: ['client.stats', 'client.statsPosition'],
   };
@@ -2182,7 +2238,7 @@
     renderPanel();
     clearTimeout(S.tbTimer);
   }
-  function closePanel() { $('#panel').hidden = true; S.panelSearch = ''; showToolbar(1500); }
+  function closePanel() { $('#panel').hidden = true; S.panelSearch = ''; S.kcBinding = null; showToolbar(1500); }
 
   // Bitrate slider is logarithmic: fine steps at the low end, big steps at the top.
   const BMIN = 300, BMAX = 150000;
@@ -2241,10 +2297,12 @@
       body += TAB_KEYS.controls.map(settingHtml).join('');
       body += `<div class="setting"><label class="switch"><span>Use ⌘ Command as Ctrl (Mac keyboards)</span><input type="checkbox" data-key="client.metaAsCtrl" ${cfg('metaAsCtrl') ? 'checked' : ''}></label></div>`;
       body += `<div class="setting"><label class="title">Shortcuts</label><div class="kv">
-        <span>Ctrl+Alt+Shift+M</span><b>Show the toolbar</b><span>Ctrl+Alt+Shift+S</span><b>Cycle the stats overlay</b>
+        <span>Ctrl+Alt+Shift+M</span><b>Show the toolbar (or use the tab at the top)</b><span>Ctrl+Alt+Shift+S</span><b>Cycle the stats overlay</b>
         <span>Ctrl+Alt+Shift+F</span><b>Full screen</b><span>Ctrl+Alt+Shift+P</span><b>Save a screenshot</b>
-        <span>Ctrl+Alt+Shift+R</span><b>Start or stop recording a clip</b><span>Esc</span><b>Release a locked mouse</b></div>
-        ${isTouch ? `<p class="help">Touchpad: drag to move · tap to click · double-tap and drag to drag · two-finger tap or long press for right-click · two fingers to scroll · pinch to zoom · three-finger tap for the toolbar.</p>` : ''}</div>`;
+        <span>Ctrl+Alt+Shift+R</span><b>Start or stop recording a clip</b><span>Ctrl+Alt+Shift+G</span><b>Keyboard and mouse as a controller</b><span>Esc</span><b>Release a locked mouse</b></div>
+        ${isTouch ? `<p class="help">Touchpad: drag to move · tap to click · double-tap and drag to drag · two-finger tap or long press for right-click · two fingers to scroll · pinch to zoom · tap the tab at the top, or three-finger tap, for the toolbar.</p>` : ''}</div>`;
+    } else if (tab === 'controller') {
+      body += controllerTabHtml();
     } else if (tab === 'display') {
       body += TAB_KEYS.display.map(settingHtml).join('');
       body += `<div class="setting"><label class="title">Adjustments</label><div class="chips">${PIC_PRESETS.map(([name, v]) => `<button class="chip-btn ${picPresetActive(v) ? 'active' : ''}" data-pic-preset="${esc(name)}">${esc(name)}</button>`).join('')}</div>
@@ -2275,10 +2333,10 @@
   }
 
   // Every setting from every tab whose name or description matches all the words typed.
-  const PANEL_SYNONYMS = { lag: ['latency'], delay: ['latency'], gamepad: ['controller'], xbox: ['controller'], vibrate: ['vibration'], rumble: ['vibration'], audio: ['sound'], mute: ['sound'], fps: ['frame rate'], filter: ['brightness', 'contrast', 'saturation', 'hue', 'warmth', 'sharpness'], colour: ['color', 'saturation', 'hue'], color: ['saturation', 'hue'], blurry: ['sharpness', 'quality', 'bitrate'], mouse: ['mouse', 'cursor'], hevc: ['codec'], h264: ['codec'], wifi: ['latency', 'connection'] };
+  const PANEL_SYNONYMS = { keybind: ['keyboard'], keybinds: ['keyboard'], bind: ['keyboard'], remap: ['keyboard'], gta: ['controller'], joystick: ['controller'], aim: ['mouse'], lag: ['latency'], delay: ['latency'], gamepad: ['controller'], xbox: ['controller'], vibrate: ['vibration'], rumble: ['vibration'], audio: ['sound'], mute: ['sound'], fps: ['frame rate'], filter: ['brightness', 'contrast', 'saturation', 'hue', 'warmth', 'sharpness'], colour: ['color', 'saturation', 'hue'], color: ['saturation', 'hue'], blurry: ['sharpness', 'quality', 'bitrate'], mouse: ['mouse', 'cursor'], hevc: ['codec'], h264: ['codec'], wifi: ['latency', 'connection'] };
   function panelSearchBody(q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const keys = [...TAB_KEYS.stream, ...TAB_KEYS.controls, ...TAB_KEYS.display, ...PIC_KEYS.map(k => `client.${k}`), ...TAB_KEYS.overlay].filter((k, i, a) => a.indexOf(k) === i);
+    const keys = [...TAB_KEYS.stream, ...TAB_KEYS.controls, ...TAB_KEYS.controller, ...TAB_KEYS.display, ...PIC_KEYS.map(k => `client.${k}`), ...TAB_KEYS.overlay].filter((k, i, a) => a.indexOf(k) === i);
     const matches = keys.filter(k => {
       const r = S.schema[k];
       if (!r) return false;
@@ -2299,7 +2357,13 @@
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.close) return closePanel();
-    if (b.dataset.tab) { S.panelTab = b.dataset.tab; return renderPanel(); }
+    if (b.dataset.tab) { S.kcBinding = null; S.panelTab = b.dataset.tab; return renderPanel(); }
+    if (b.dataset.bind) {
+      if (performance.now() < (S.kcSwallowClick || 0)) { S.kcSwallowClick = 0; return; } // the click that picked a mouse button
+      S.kcBinding = S.kcBinding === b.dataset.bind ? null : b.dataset.bind;
+      return renderPanel();
+    }
+    if (b.dataset.kc === 'reset') { delete prefs.client.kcMap; savePrefs(); kcRelease(); S.kcBinding = null; renderPanel(); toast('Keybinds are back to the defaults.'); return; }
     if (b.dataset.preset != null) {
       const p = S.presets[+b.dataset.preset];
       applyQuality({ resolution: p.resolution, fps: p.fps, bitrateKbps: p.bitrateKbps }, true);
@@ -2366,6 +2430,7 @@
   // PlayStation controllers work the same way).
   const STD = [['a', 0], ['b', 1], ['x', 2], ['y', 3], ['lb', 4], ['rb', 5], ['back', 8], ['start', 9], ['ls', 10], ['rs', 11], ['up', 12], ['down', 13], ['left', 14], ['right', 15], ['guide', 16]];
   const TOUCH_PAD = 100;
+  const KEY_PAD = 101; // keyboard and mouse as a controller
   const NEUTRAL = [0, 0, 0, 0, 0, 0, 0];
   const PADS = new Map(); // index -> { seq, key, sentAt, player, name, error }
   let padTimer = 0, padFast = null, padDriverTold = false;
@@ -2419,6 +2484,7 @@
     }
     for (const index of [...PADS.keys()]) {
       if (index === TOUCH_PAD) { if (allowed) padSend(index, touchState()); continue; }
+      if (index === KEY_PAD) { if (allowed) padSend(index, kcState()); continue; }
       if (!seen.has(index)) padRemove(index);
     }
     // Poll fast (about 250 times a second) only while a controller is around.
@@ -2449,7 +2515,7 @@
     const first = !p.player;
     p.player = m.player || p.player || 1;
     p.error = null;
-    if (first) toast(m.i === TOUCH_PAD ? `On-screen controller ready · Player ${p.player}` : `Controller connected · Player ${p.player}`);
+    if (first) toast(m.i === TOUCH_PAD ? `On-screen controller ready · Player ${p.player}` : m.i === KEY_PAD ? `Keyboard controller ready · Player ${p.player}${cfg('keyControllerMouse') !== false ? ' · click the picture to aim with the mouse' : ''}` : `Controller connected · Player ${p.player}`);
     buildToolbar();
   }
 
@@ -2539,6 +2605,205 @@
   tpad.addEventListener('pointerup', touchEndPad);
   tpad.addEventListener('pointercancel', touchEndPad);
   tpad.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ------------------------------------------------------------ keyboard and mouse as a controller
+  // Keys, mouse buttons and the wheel press buttons on another Xbox controller on the PC, and the
+  // mouse can move its right stick, for games that play best with a controller. Each device keeps
+  // its own keybinds (prefs.client.kcMap: control -> KeyboardEvent.code, Mouse0-4, WheelUp/Down).
+  const KC_CONTROLS = [
+    ['Left stick', [['lsUp', 'Up'], ['lsDown', 'Down'], ['lsLeft', 'Left'], ['lsRight', 'Right'], ['walk', 'Walk (half way)']]],
+    ['Right stick', [['rsUp', 'Up'], ['rsDown', 'Down'], ['rsLeft', 'Left'], ['rsRight', 'Right']]],
+    ['Buttons', [['a', 'A'], ['b', 'B'], ['x', 'X'], ['y', 'Y']]],
+    ['Bumpers and triggers', [['lb', 'LB'], ['rb', 'RB'], ['lt', 'LT'], ['rt', 'RT']]],
+    ['Stick clicks', [['ls', 'L3 (left stick)'], ['rs', 'R3 (right stick)']]],
+    ['D-pad', [['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right']]],
+    ['Menu', [['back', 'View (Back)'], ['start', 'Menu (Start)']]],
+  ];
+  // GTA style: the keys people know from playing on PC, on the controller buttons that do the same
+  // things. No Ctrl or Alt, so no browser shortcut (like Ctrl+W) can fire while playing.
+  const KC_DEFAULT = {
+    lsUp: 'KeyW', lsDown: 'KeyS', lsLeft: 'KeyA', lsRight: 'KeyD', walk: 'KeyZ',
+    rsUp: '', rsDown: '', rsLeft: '', rsRight: '',
+    a: 'ShiftLeft', b: 'KeyR', x: 'Space', y: 'KeyF', lb: 'Tab', rb: 'KeyQ', lt: 'Mouse2', rt: 'Mouse0',
+    ls: 'KeyC', rs: 'KeyV', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', back: 'KeyM', start: 'KeyP',
+  };
+  const KC_BUTTONS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'back', 'start', 'ls', 'rs', 'up', 'down', 'left', 'right'];
+  const KC_NAMES = {};
+  for (const [group, items] of KC_CONTROLS) for (const [id, label] of items) KC_NAMES[id] = /stick|D-pad/.test(group) ? `${group} ${label.toLowerCase()}` : label.replace(/ \(.*\)$/, '');
+  const KC = { held: new Set(), rs: [0, 0], hist: [], timer: 0, wheelAt: {} };
+  const MOUSE_WINDOW = 20; // ms of mouse movement averaged into one stick position
+
+  const kcMap = () => { const m = prefs.client.kcMap; return m && typeof m === 'object' ? { ...KC_DEFAULT, ...m } : KC_DEFAULT; };
+  const kcBound = code => !!code && Object.values(kcMap()).includes(code);
+  const hasKeyboard = () => !isTouch || matchMedia('(pointer: fine)').matches;
+  const kcAllowed = () => !!(S.controllers && S.controllers.allowed && S.control && S.gotFrame);
+  // On, and the PC took the controller (no missing driver): only then do keys stop typing.
+  function kcActive() { const p = PADS.get(KEY_PAD); return !!(p && !p.error) && cfg('keyController') === true; }
+  function kcMouse() { return kcActive() && cfg('keyControllerMouse') !== false; }
+
+  function keyName(code) {
+    if (!code) return 'Not set';
+    const named = { Mouse0: 'Mouse left', Mouse1: 'Mouse middle', Mouse2: 'Mouse right', Mouse3: 'Mouse back', Mouse4: 'Mouse forward', WheelUp: 'Wheel up', WheelDown: 'Wheel down',
+      ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Left Alt', AltRight: 'Right Alt', MetaLeft: 'Windows', MetaRight: 'Windows',
+      ArrowUp: 'Up arrow', ArrowDown: 'Down arrow', ArrowLeft: 'Left arrow', ArrowRight: 'Right arrow', CapsLock: 'Caps Lock', Backquote: '`', Minus: '-', Equal: '=',
+      BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', PageUp: 'Page Up', PageDown: 'Page Down' };
+    if (named[code]) return named[code];
+    let m;
+    if ((m = /^Key([A-Z])$/.exec(code)) || (m = /^Digit(\d)$/.exec(code))) return m[1];
+    if ((m = /^Numpad(.+)$/.exec(code))) return `Num ${m[1]}`;
+    return code.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
+  }
+
+  // The controller state from the keys held and the mouse.
+  function kcState() {
+    const map = kcMap();
+    const on = c => !!map[c] && KC.held.has(map[c]);
+    let w = 0;
+    for (const b of KC_BUTTONS) if (on(b)) w |= XB[b];
+    const stick = (u, d, l, r) => {
+      let x = (on(r) ? 1 : 0) - (on(l) ? 1 : 0), y = (on(u) ? 1 : 0) - (on(d) ? 1 : 0);
+      if (x && y) { x *= Math.SQRT1_2; y *= Math.SQRT1_2; } // diagonals stay on the circle
+      return [x, y];
+    };
+    let [lx, ly] = stick('lsUp', 'lsDown', 'lsLeft', 'lsRight');
+    if (on('walk')) { lx *= 0.5; ly *= 0.5; }
+    let [rx, ry] = stick('rsUp', 'rsDown', 'rsLeft', 'rsRight');
+    if (!rx && !ry) [rx, ry] = kcMouseStick();
+    const a = v => Math.round(clamp(v, -1, 1) * 32767);
+    return [w, on('lt') ? 255 : 0, on('rt') ? 255 : 0, a(lx), a(ly), a(rx), a(ry)];
+  }
+  // Games ignore a stick barely moved (their dead zone), so any mouse movement starts a little way out.
+  function kcMouseStick() {
+    const [x, y] = KC.rs, mag = Math.hypot(x, y);
+    if (mag < 0.02) return [0, 0];
+    const boost = clamp(Number(cfg('keyControllerBoost')) || 0, 0, 40) / 100;
+    const out = Math.min(1, boost + (1 - boost) * Math.min(1, mag));
+    return [(x / mag) * out, (y / mag) * out];
+  }
+  // Mouse speed -> right stick, about 125 times a second, averaged over a few ms so it stays
+  // smooth whatever rate the mouse reports at.
+  function kcTick() {
+    if (!PADS.has(KEY_PAD)) return;
+    const now = performance.now();
+    while (KC.hist.length && now - KC.hist[0][0] > MOUSE_WINDOW) KC.hist.shift();
+    let sx = 0, sy = 0;
+    for (const [, dx, dy] of KC.hist) { sx += dx; sy += dy; }
+    if (!sx && !sy && !KC.rs[0] && !KC.rs[1]) return;
+    const k = (clamp(Number(cfg('keyControllerSens')) || 6, 1, 20) * 0.15) / MOUSE_WINDOW;
+    const inv = cfg('keyControllerInvert') === true ? -1 : 1;
+    const tx = clamp(sx * k, -1, 1), ty = clamp(-sy * k * inv, -1, 1);
+    let [x, y] = KC.rs;
+    x += (tx - x) * 0.6; y += (ty - y) * 0.6;
+    if (!sx && !sy && Math.hypot(x, y) < 0.03) x = y = 0;
+    KC.rs = [x, y];
+    kcPush(false);
+  }
+  function kcPush(force = true) { if (PADS.has(KEY_PAD)) padSend(KEY_PAD, kcState(), force); }
+  function kcRelease() {
+    const had = KC.held.size || KC.rs[0] || KC.rs[1];
+    KC.held.clear(); KC.rs = [0, 0]; KC.hist = [];
+    if (had) kcPush();
+  }
+  function kcUnlock() {
+    let changed = !!(KC.rs[0] || KC.rs[1]);
+    for (const c of [...KC.held]) if (c.startsWith('Mouse')) { KC.held.delete(c); changed = true; }
+    KC.rs = [0, 0]; KC.hist = [];
+    if (changed) kcPush();
+  }
+  // A key pressed while this is on: a mapped key presses its button; other keys type as usual
+  // unless that is turned off. Esc always stays a key (it releases the mouse).
+  function kcKey(e) {
+    if (e.code === 'Escape') return false;
+    if (kcBound(e.code)) {
+      e.preventDefault();
+      if (!KC.held.has(e.code)) { KC.held.add(e.code); kcPush(); }
+      return true;
+    }
+    if (cfg('keyControllerPass') === false) { e.preventDefault(); return true; }
+    return false;
+  }
+  // Each wheel notch is a short tap, with a gap so the game sees every one.
+  function kcWheel(dy) {
+    const code = dy < 0 ? 'WheelUp' : dy > 0 ? 'WheelDown' : '';
+    if (!code || !kcBound(code)) return false;
+    const now = performance.now();
+    if (KC.held.has(code) || now < (KC.wheelAt[code] || 0)) return true;
+    KC.held.add(code); kcPush();
+    KC.wheelAt[code] = now + 140;
+    setTimeout(() => { if (KC.held.delete(code)) kcPush(); }, 70);
+    return true;
+  }
+
+  function updateKeyPad() {
+    const want = cfg('keyController') === true && hasKeyboard() && kcAllowed();
+    if (want && !PADS.has(KEY_PAD)) { padAdd(KEY_PAD, 'Keyboard and mouse'); padFast = null; pollPads(); }
+    if (!want && PADS.has(KEY_PAD)) {
+      kcRelease(); padSend(KEY_PAD, NEUTRAL, true); padRemove(KEY_PAD);
+      if (document.pointerLockElement === stage && cfg('mouseMode') !== 'relative') document.exitPointerLock();
+    }
+    const tick = want && cfg('keyControllerMouse') !== false;
+    if (tick && !KC.timer) KC.timer = setInterval(kcTick, 8);
+    if (!tick && KC.timer) { clearInterval(KC.timer); KC.timer = 0; KC.rs = [0, 0]; KC.hist = []; }
+  }
+  function toggleKeyController() {
+    if (!S.controllers || !S.controllers.allowed) { toast('Controllers are turned off on this PC. They can be turned on in the app on the PC, under Controllers.'); return; }
+    setClient('keyController', cfg('keyController') !== true);
+    if (cfg('keyController') !== true) toast('Keyboard controller off. Keys type on the PC again.');
+  }
+
+  // Picking a key: the next key, mouse button or wheel turn becomes the control's keybind.
+  function kcBind(id, code) {
+    const map = { ...kcMap() };
+    let moved = null;
+    if (code) for (const k of Object.keys(map)) if (k !== id && map[k] === code) { map[k] = ''; moved = k; }
+    map[id] = code;
+    prefs.client.kcMap = map; savePrefs();
+    S.kcBinding = null; S.kcJustBound = performance.now();
+    kcRelease();
+    renderPanel();
+    if (moved) toast(`${keyName(code)} now does ${KC_NAMES[id]} instead of ${KC_NAMES[moved]}.`);
+  }
+  addEventListener('keydown', e => {
+    if (!S.kcBinding) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.code === 'Escape') { S.kcBinding = null; renderPanel(); return; }
+    if (e.code) kcBind(S.kcBinding, e.code === 'Backspace' || e.code === 'Delete' ? '' : e.code);
+  }, true);
+  addEventListener('keyup', e => { if (S.kcBinding || performance.now() - (S.kcJustBound || 0) < 600) e.preventDefault(); }, true);
+  addEventListener('mousedown', e => {
+    if (!S.kcBinding) return;
+    const t = e.target instanceof Element ? e.target : null;
+    // A left click on another setting, tab or button stops picking and does what it says.
+    if (e.button === 0 && t && t.closest('#panel button, #panel input, #panel select') && !t.closest(`[data-bind="${S.kcBinding}"]`)) { S.kcBinding = null; return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    S.kcSwallowClick = performance.now() + 500;
+    kcBind(S.kcBinding, `Mouse${e.button}`);
+  }, true);
+  addEventListener('contextmenu', e => { if (S.kcBinding || performance.now() - (S.kcJustBound || 0) < 800) e.preventDefault(); }, true);
+  addEventListener('wheel', e => {
+    if (!S.kcBinding || !e.deltaY) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    kcBind(S.kcBinding, e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
+  }, { capture: true, passive: false });
+
+  function controllerTabHtml() {
+    const c = S.controllers || {};
+    let h = '';
+    if (!c.allowed) h += '<p class="notice">Controllers are turned off on this PC. They can be turned on in the Beam Remote app on the PC, under Controllers.</p>';
+    else if (c.driver === 'missing') h += '<p class="notice">The PC needs its one-time controller driver first: on the PC, open Beam Remote, then Controllers, Install controller driver.</p>';
+    h += TAB_KEYS.controller.map(settingHtml).join('');
+    const map = kcMap();
+    h += `<div class="setting"><label class="title">Keybinds</label>
+      <p class="help">Click a control, then press a key or mouse button, or turn the wheel. Backspace clears it, Esc cancels. Games see an Xbox controller. Full screen lets every key reach the game.</p>`;
+    for (const [group, items] of KC_CONTROLS) {
+      h += `<div class="kb-group"><h5>${group}</h5>${items.map(([id, label]) => {
+        const listening = S.kcBinding === id;
+        return `<div class="kb-row"><span>${label}</span><button class="kb-key${listening ? ' listening' : ''}${map[id] ? '' : ' empty'}" data-bind="${id}">${listening ? 'Press a key…' : esc(keyName(map[id]))}</button></div>`;
+      }).join('')}</div>`;
+    }
+    h += '<div class="row kb-foot"><button class="btn" data-kc="reset">Reset to the default keys</button></div></div>';
+    return h;
+  }
 
   // ------------------------------------------------------------ picture adjustments
   // Done by this browser on the picture it shows: costs the PC nothing and doesn't change

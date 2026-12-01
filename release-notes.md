@@ -1,13 +1,11 @@
-## Beam Remote 1.10.0
+## Beam Remote 1.10.1
 
-**Lowest quality while nobody's watching.** When the stream's window isn't in front for 20 seconds, or nothing has been touched for 5 minutes, the stream drops to the lightest preset to save data and the PC's work. It's back to your quality the moment you return. Both can be changed or turned off in Settings.
+**Keyboard and mouse as a controller.** For games like GTA that play best with a controller: keys press buttons on an Xbox controller on your PC, and the mouse moves the right stick to aim. Turn it on in the stream page's Settings → Controller, from the controller button in the toolbar, or with Ctrl + Alt + Shift + G.
+- **Change any keybind:** click a control, then press a key, click a mouse button or turn the wheel. The defaults are GTA style: WASD to move, mouse to aim and shoot, Shift to sprint, Space to jump, F to enter a vehicle, Tab for the weapon wheel.
+- **Mouse settings:** sensitivity, a boost so slow mouse movements still turn the camera, and invert up and down.
+- Keys you haven't mapped still type on the PC, unless you turn that off.
+- Like any controller, it needs the one-time controller driver on the PC (Controllers → Install controller driver).
 
-**The right quality on every network.** The first time a device connects from a network, a quick connection test picks the best preset, and it's remembered for that network. Choosing a quality yourself turns this off for that device.
+**The toolbar is easier to find.** A tab at the top of the picture opens it when you hover or tap it. The toolbar now stays open while your mouse is near it, and a new pin button keeps it open for good, moving the picture down so nothing is covered.
 
-**Sound**
-- **Volume boost** up to 200% for quiet PCs.
-- **Night mode** evens out loud and quiet sounds, so explosions don't blast and voices stay clear.
-- **Sound only** turns the picture off and keeps the sound, for music or listening in the background.
-- **Sound quality** (Stream quality, or the stream page's settings): High, Normal or Data saver.
-
-Install: download `Beam-Remote-Setup-1.10.0.exe` below, or let the app update itself.
+Install: download `Beam-Remote-Setup-1.10.1.exe` below, or let the app update itself.

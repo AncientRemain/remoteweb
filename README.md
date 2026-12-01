@@ -4,7 +4,7 @@ Stream your whole Windows PC to any web browser (phone, tablet, laptop, another 
 
 ## Install
 
-Run **`Beam-Remote-Setup-1.10.0.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
+Run **`Beam-Remote-Setup-1.10.1.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
 
 Windows may say "Windows protected your PC" because the app isn't code-signed. Click **More info → Run anyway**.
 
@@ -70,7 +70,7 @@ Picture and sound are sent as separate streams, so the browser never delays the 
 
 ## Using it in the browser
 
-- **Toolbar**: move the mouse to the top edge (or press `Ctrl + Alt + Shift + M`; on touch screens tap the small handle at the top or three-finger tap). It has:
+- **Toolbar**: hover or tap the tab at the top of the picture, push the mouse against the top edge, or press `Ctrl + Alt + Shift + M` (on touch screens a three-finger tap works too). It stays open while the mouse is near it, and the **pin** button keeps it open for good (the picture moves down to make room). It has:
   - quality presets and screen switching
   - special keys (Windows key, Alt+Tab, Task Manager, arrow pad)
   - clipboard and "type this text"
@@ -98,6 +98,7 @@ Plug a controller into the device you're watching on (USB or Bluetooth: school C
 - **One-time setup on the PC:** **Controllers → Install controller driver**. It installs ViGEmBus, the same signed driver Sunshine and DS4Windows use; Windows asks for your approval. The viewing devices need nothing installed.
 - **No controller?** On touch screens (phones, tablets, touchscreen Chromebooks) turn on the **on-screen controller** from the controller button in the toolbar: two sticks, A/B/X/Y, D-pad, bumpers, triggers, View and Menu. Tap a stick to click it.
 - The controller button in the toolbar shows which player each controller is and turns vibration on or off.
+- **Keyboard and mouse as a controller** (Settings → Controller, the controller button in the toolbar, or `Ctrl + Alt + Shift + G`): mapped keys press buttons on an Xbox controller on the PC instead of typing, and the mouse moves the right stick (click the picture to lock the mouse; Esc releases it). For games like GTA that play best with a controller. Every control can be given any key, mouse button or wheel direction; the defaults are GTA style (WASD to move, mouse to aim and shoot, Shift sprint, Space jump, F enter vehicle, Tab weapon wheel). Mouse sensitivity, a small-movement boost, invert, and whether other keys still type are in the same tab. Keybinds are kept by each device.
 - Security → Rules → "Allow game controllers" turns it off for everyone; view-only mode also blocks controllers.
 
 ## Privacy screen

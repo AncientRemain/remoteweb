@@ -726,7 +726,7 @@
   function pageControllers() {
     return `<div class="page-head"><div><h1>Controllers</h1><p>Game controllers held at the viewing device (USB or Bluetooth: school Chromebooks, phones, tablets, Macs, PCs) work on this PC as Xbox controllers, with vibration. The viewing device needs nothing installed.</p></div></div>
       ${section('This PC', 'The controller driver is installed once. Connected controllers show up here with their player number.', `<div class="card rows" id="pads-box">${padsHtml()}</div><div style="height:12px"></div>${fields(['security.allowControllers'])}`)}
-      ${section('Each device', 'Starting values; each device can change them from the controller button in its toolbar.', fields(['client.controllerVibration', 'client.touchController']))}
+      ${section('Each device', 'Starting values; each device can change them from the controller button in its toolbar.', fields(['client.controllerVibration', 'client.touchController', 'client.keyController', 'client.keyControllerMouse', 'client.keyControllerSens']))}
       ${section('How to use', '', `<div class="card pad"><ol class="steps">
           <li><b>Connect a controller to the device you watch on</b><p>USB or Bluetooth. Xbox, PlayStation, Switch Pro and most others work; buttons are matched by position.</p></li>
           <li><b>Open the stream page and press any button</b><p>The controller appears on this PC as Player 1 to 4. Up to 4 controllers at once.</p></li>
