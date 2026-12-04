@@ -3,6 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const fixes = require('./fixes');
 const { spawn, execFile, execFileSync } = require('child_process');
 const {
   app, BrowserWindow, Tray, Menu, ipcMain, session, desktopCapturer, screen, shell,
@@ -696,6 +697,60 @@ function holdAwake(ms) {
   awakeHoldTimer = setTimeout(() => { if (awakeHoldId !== null) { powerSaveBlocker.stop(awakeHoldId); awakeHoldId = null; } }, ms);
 }
 
+// ------------------------------------------------------------------ fix a stuck PC
+// From the stream page (its PC power menu, or shortcuts set on the device): force-close the window
+// in front or every app, show the desktop, or unfreeze (let go of every key and button, take the
+// screen again). They run here, not as simulated keys, so they work even when a window Windows
+// shields from simulated input (a passkey or security prompt) is in front and the mouse seems stuck.
+// A copy run from source only says what it would close.
+function runFix(c, action) {
+  if (!config.get('security.allowControl')) { server.send(c.id, { t: 'fix-result', action, ok: false, message: 'This device can only watch.' }); return; }
+  const reply = r => {
+    server.send(c.id, { t: 'fix-result', action, ok: !!r.ok, message: r.message });
+    if (r.ok && !r.dryRun && action !== 'unfreeze') auth.record('fix', `${c.device}: ${r.message}`, c.ip);
+  };
+  const opts = { ownExe: process.execPath, dryRun: !app.isPackaged };
+  if (process.platform !== 'win32' && action !== 'unfreeze') return reply({ ok: false, message: 'Only on Windows.' });
+  if (action === 'close-front') return reply(fixes.closeFront(opts));
+  if (action === 'close-all') return fixes.closeAll(opts, reply);
+  if (action === 'desktop') return fixes.showDesktop(opts, reply);
+  if (action === 'unfreeze') {
+    try { input.releaseAll(); } catch { /* ignore */ }
+    wakeDisplay();
+    capSend('cap:reacquire');
+    let msg = 'Let go of every key and mouse button and restarted the picture.';
+    const w = process.platform === 'win32' ? fixes.foreground() : null;
+    if (w && w.pid && !fixes.keepReason(w, process.execPath)) {
+      const name = w.title ? w.title.slice(0, 60) : w.exe.replace(/\.exe$/i, '');
+      if (/credentialuibroker|consent|securityhealth|lockapp/i.test(w.exe) || !w.file) msg += ` A Windows window (${name}) is in front and may be blocking clicks: try "Force-close the app in front".`;
+    }
+    return reply({ ok: true, message: msg });
+  }
+  reply({ ok: false, message: 'Unknown action.' });
+}
+
+// ------------------------------------------------------------------ restart Beam Remote
+// From the stream page's PC power menu: Beam Remote closes and opens again (hidden), with remote
+// access back on if it was on, and the page reconnects by itself within seconds.
+let restartingApp = false;
+function restartApp(c) {
+  if (!config.get('security.allowControl')) {
+    server.send(c.id, { t: 'notice', kind: 'info', message: 'This device can only watch, so it can\'t restart Beam Remote.' });
+    return;
+  }
+  if (restartingApp) return;
+  restartingApp = true;
+  const on = ['online', 'starting', 'downloading'].includes(tunnel.status.state);
+  try { fs.writeFileSync(path.join(app.getPath('userData'), 'update-resume.json'), JSON.stringify({ tunnel: on, at: Date.now() })); } catch { /* ignore */ }
+  auth.record('app', `${c.device} restarted Beam Remote from the stream page.`, c.ip);
+  server.broadcast({ t: 'notice', kind: 'restarting-app' });
+  setTimeout(() => {
+    const args = process.argv.slice(1).filter(a => !['--updated', '--woke', '--hidden'].includes(a));
+    app.relaunch({ args: [...args, '--hidden'] });
+    quit();
+  }, 600);
+}
+
 // ------------------------------------------------------------------ restart this PC
 // From the stream page's power menu. Beam Remote opens once after Windows signs in (a RunOnce
 // entry, so "Start when I sign in to Windows" can stay off) and turns remote access back on if it
@@ -837,6 +892,8 @@ function wireServer() {
   });
 
   server.on('restart-pc', c => restartPc(c));
+  server.on('restart-app', c => restartApp(c));
+  server.on('fix', (c, action) => runFix(c, action));
   server.on('sleep-pc', (c, opts) => sleepPc(c, opts));
 
   // "Install now" from the stream page (the person connected is normally this PC's owner).

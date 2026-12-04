@@ -335,3 +335,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 [data-theme="light"] .sleep-at input { background: rgba(0, 0, 0, .03); color-scheme: light; }
 .sleep-hib { display: flex; align-items: center; gap: 8px; margin: 6px 2px 4px; font-size: 13px; }
 .pop-note.warn { color: var(--warn); }
+
+/* the restart icon inside a menu note */
+.pop-note svg { width: 13px; height: 13px; vertical-align: -2px; }

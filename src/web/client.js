@@ -30,6 +30,7 @@
     power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/>',
     x: '<path d="M18 6L6 18M6 6l12 12"/>',
     activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    restart: '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/>',
     pin: '<path d="M12 17v5"/><path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2v.8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
     gamepad: '<path d="M6 12h4M8 10v4"/><path d="M15 13h.01M18 11h.01"/><path d="M17.3 6H6.7a4 4 0 0 0-4 3.6l-.9 7.1a2.5 2.5 0 0 0 4.6 1.6L7.5 17h9l1.1 1.3a2.5 2.5 0 0 0 4.6-1.6l-.9-7.1a4 4 0 0 0-4-3.6z"/>',
     eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c5 0 9 4.6 10 7-.5 1.2-1.4 2.6-2.7 3.9M6.5 6.5C4.3 7.9 2.7 10 2 12c1 2.4 5 7 10 7 1.6 0 3.1-.4 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
@@ -321,7 +322,7 @@
       : S.updating || S.restarting || S.sleepUntil ? 3000 : [300, 1000, 2000, 4000, 6000, 10000][Math.min(S.reconnectTries, 5)];
     S.reconnectTries++;
     S.reconnectPending = true;
-    if (quiet && S.gotFrame) netNote(S.restarting ? 'Your PC is restarting…' : S.updating ? 'Your PC is installing an update…' : 'Reconnecting…');
+    if (quiet && S.gotFrame) netNote(S.restarting ? (S.restartWhat === 'app' ? 'Beam Remote is restarting on your PC…' : 'Your PC is restarting…') : S.updating ? 'Your PC is installing an update…' : 'Reconnecting…');
     else showOffline(delay);
     S.reconnectTimer = setTimeout(openSocket, delay);
   }
@@ -342,6 +343,11 @@
       if (S.sleepSignIn) text += ' This PC asks for sign-in after waking, so someone has to sign in before you can use it.';
       else if (due) text += ' Still not back? It may not have woken up; someone at the PC can press the power button.';
       overlay(S.sleepMode === 'hibernate' ? 'Your PC is hibernating' : 'Your PC is asleep', text, true, [['Sign out', signOut]]);
+      return;
+    }
+    if (S.restarting && S.restartWhat === 'app') {
+      const sec = Math.round((Date.now() - S.restarting) / 1000);
+      overlay('Beam Remote is restarting', `On your PC. This usually takes a few seconds, and this page reconnects by itself${sec > 30 ? '. It is taking longer than usual: the PC may be busy' : ''}.`, true, [['Sign out', signOut]]);
       return;
     }
     if (S.restarting) {
@@ -438,6 +444,83 @@
     send({ t: 'sleep-pc', until, hibernate });
   }
 
+  // ------------------------------------------------------------ fix a stuck PC
+  // Actions that run on the PC itself (not as simulated keys), so they work even when a Windows
+  // security prompt in front blocks clicks. Each device can give any of them a key combo.
+  // [id, label, default combo, note shown when there's no combo]
+  const FIXES = [
+    ['unfreeze', 'Unfreeze', 'Ctrl+Alt+Shift+KeyU', 'Let go of stuck keys, restart the picture'],
+    ['close-front', 'Force-close the app in front', 'Ctrl+Alt+Shift+KeyK', 'Unsaved work in it is lost'],
+    ['desktop', 'Show the desktop', 'Ctrl+Alt+Shift+KeyD', 'Minimizes every window'],
+    ['close-all', 'Close all apps', '', 'Force-closes everything open'],
+    ['restart-stream', 'Restart the stream', '', 'Fixes a frozen or black picture'],
+    ['restart-app', 'Restart Beam Remote', '', 'On the PC, back in seconds'],
+  ];
+  const BUILT_IN = ['KeyM', 'KeyS', 'KeyF', 'KeyP', 'KeyR', 'KeyG'].map(k => `Ctrl+Alt+Shift+${k}`);
+  const hotkeyMap = () => {
+    const saved = prefs.client.hotkeys && typeof prefs.client.hotkeys === 'object' ? prefs.client.hotkeys : {};
+    const m = {};
+    for (const [id, , def] of FIXES) m[id] = id in saved ? saved[id] : def;
+    return m;
+  };
+  const hotkeyOf = id => hotkeyMap()[id] || '';
+  const comboOf = e => [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', e.code].filter(Boolean).join('+');
+  const comboText = c => c.split('+').map(p => p.replace(/^Key([A-Z])$/, '$1').replace(/^Digit(\d)$/, '$1').replace(/^Arrow/, '')).join('+');
+  function runHotkey(e) {
+    if (!e.code || /^(Control|Shift|Alt|Meta)/.test(e.code)) return false;
+    const combo = comboOf(e);
+    const hit = Object.entries(hotkeyMap()).find(([, c]) => c && c === combo);
+    if (!hit) return false;
+    e.preventDefault();
+    if (!e.repeat) runFix(hit[0]);
+    return true;
+  }
+  function runFix(id) {
+    if (!S.control) { toast('This device can only watch.'); return; }
+    if (id === 'restart-stream') { toast('Restarting the stream…'); send({ t: 'recapture' }); restartTransport('manual'); return; }
+    if (id === 'restart-app') {
+      if (confirm('Restart Beam Remote on the PC?\n\nThe stream stops for a few seconds and this page reconnects by itself. Remote access stays on.')) send({ t: 'restart-app' });
+      return;
+    }
+    if (id === 'close-all' && !confirm('Force-close every open app on the PC?\n\nUnsaved work in them is lost. Windows itself and Beam Remote stay open.')) return;
+    if (id === 'unfreeze') { releaseAll(); restartTransport('unfreeze'); }
+    send({ t: 'fix', action: id });
+  }
+  // Settings, Controls: a combo for each action, picked by pressing it.
+  function hotkeysHtml() {
+    const map = hotkeyMap();
+    return `<div class="setting"><label class="title">If the PC gets stuck</label>
+      <p class="help">These run on the PC itself, so they work even when a Windows prompt (like setting up a passkey) blocks the mouse. Click one, then press the keys you want, with Ctrl or Alt. Backspace clears it, Esc cancels.</p>
+      ${FIXES.map(([id, label]) => {
+        const listening = S.hkBinding === id;
+        return `<div class="kb-row"><span>${label}</span><button class="kb-key${listening ? ' listening' : ''}${map[id] ? '' : ' empty'}" data-hk-set="${id}">${listening ? 'Press keys…' : map[id] ? esc(comboText(map[id])) : 'Not set'}</button></div>`;
+      }).join('')}
+      <div class="row kb-foot"><button class="btn" data-hk-reset="1">Reset to the defaults</button></div></div>`;
+  }
+  function setHotkey(id, combo) {
+    const map = hotkeyMap();
+    let moved = null;
+    if (combo) for (const k of Object.keys(map)) if (k !== id && map[k] === combo) { map[k] = ''; moved = k; }
+    map[id] = combo;
+    prefs.client.hotkeys = map; savePrefs();
+    S.hkBinding = null; S.hkJustSet = performance.now();
+    renderPanel();
+    const label = k => (FIXES.find(f => f[0] === k) || [])[1];
+    if (moved) toast(`${comboText(combo)} now does "${label(id)}" instead of "${label(moved)}".`);
+  }
+  addEventListener('keydown', e => {
+    if (!S.hkBinding) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.code === 'Escape') { S.hkBinding = null; renderPanel(); return; }
+    if (e.code === 'Backspace' || e.code === 'Delete') { setHotkey(S.hkBinding, ''); return; }
+    if (!e.code || /^(Control|Shift|Alt|Meta)/.test(e.code)) return; // wait for the main key
+    if (!e.ctrlKey && !e.altKey && !e.metaKey) { toast('Use Ctrl or Alt in a shortcut, so normal typing still reaches the PC.'); return; }
+    const combo = comboOf(e);
+    if (BUILT_IN.includes(combo)) { toast(`${comboText(combo)} is already one of Beam Remote's own shortcuts.`); return; }
+    setHotkey(S.hkBinding, combo);
+  }, true);
+  addEventListener('keyup', e => { if (S.hkBinding || performance.now() - (S.hkJustSet || 0) < 600) e.preventDefault(); }, true);
+
   // Restart the PC: it comes back with Beam Remote running and remote access on, and this page
   // reconnects by itself (see the 'restarting' notice).
   function confirmRestart() {
@@ -485,7 +568,7 @@
         LOW.on = false; LOW.saved = null;
         S.resume = { id: m.id, key: m.resumeKey };
         S.reconnectTries = 0; S.updating = false;
-        if (S.restarting) { S.restarting = 0; toast('Your PC is back.'); }
+        if (S.restarting) { S.restarting = 0; toast(S.restartWhat === 'app' ? 'Beam Remote is back.' : 'Your PC is back.'); S.restartWhat = null; }
         if (S.sleepUntil) { S.sleepUntil = 0; toast('Your PC is awake.'); }
         if (S.streamingOff) { S.streamingOff = false; toast('Streaming is back on.'); }
         hideNetNote();
@@ -510,6 +593,7 @@
         fetchInfo().then(info => { if (info) S.info = info; }).catch(() => {}).finally(() => showLogin(m.message || 'Please sign in again.'));
         break;
       case 'tick': break;
+      case 'fix-result': toast(m.message || (m.ok ? 'Done.' : 'That didn\'t work.'), m.ok ? undefined : 'error'); break;
       case 'streaming-off':
         S.streamingOff = true; S.streamingOffText = m.message || '';
         teardownMedia(); hideNetNote(); showOffline();
@@ -517,7 +601,8 @@
       case 'notice':
         if (m.kind === 'updating') { S.updating = true; if (S.gotFrame) netNote('Your PC is installing an update…'); else showOffline(); }
         else if (m.kind === 'sleeping') { S.sleepUntil = m.until; S.sleepMode = m.mode; S.sleepSignIn = !!m.signInOnWake; closePop(); if (S.gotFrame) netNote(m.mode === 'hibernate' ? 'Your PC is hibernating…' : 'Your PC is going to sleep…'); else showOffline(); }
-        else if (m.kind === 'restarting') { S.restarting = Date.now(); S.restartAuto = m.autoSignIn !== false; closePop(); if (S.gotFrame) netNote('Your PC is restarting…'); else showOffline(); }
+        else if (m.kind === 'restarting-app') { S.restarting = Date.now(); S.restartWhat = 'app'; S.restartAuto = true; closePop(); if (S.gotFrame) netNote('Beam Remote is restarting on your PC…'); else showOffline(); }
+        else if (m.kind === 'restarting') { S.restarting = Date.now(); S.restartWhat = 'pc'; S.restartAuto = m.autoSignIn !== false; closePop(); if (S.gotFrame) netNote('Your PC is restarting…'); else showOffline(); }
         else if (m.kind === 'waking') { if (!S.gotFrame) overlay('Waking up your PC\'s screen…', m.message || '', true); }
         else if (m.message) toast(m.message);
         break;
@@ -1380,9 +1465,10 @@
     return code;
   };
   addEventListener('keydown', e => {
-    if (S.kcBinding) return; // the next key is being picked as a keybind
+    if (S.kcBinding || S.hkBinding) return; // the next key is being picked as a keybind or shortcut
     if (!active()) return;
     if (PAUSE.swallow === e.timeStamp) { e.preventDefault(); return; }
+    if (runHotkey(e)) return;
     if (e.ctrlKey && e.altKey && e.shiftKey) {
       if (e.code === 'KeyM') { e.preventDefault(); toggleToolbar(); return; }
       if (e.code === 'KeyG') { e.preventDefault(); if (!e.repeat) toggleKeyController(); return; }
@@ -1686,6 +1772,7 @@
       <button class="tb-btn ${REC.rec ? 'rec' : ''}" data-act="capture" title="${REC.rec ? 'Recording: stop it here' : 'Screenshot, record a clip, picture-in-picture'}">${icon(REC.rec ? 'rec' : 'camera')}</button>
       <button class="tb-btn ${statsOn ? 'on' : ''}" data-act="stats" title="Stats overlay (Ctrl+Alt+Shift+S)">${icon('activity')}</button>
       <button class="tb-btn" data-act="fullscreen" title="Full screen (Ctrl+Alt+Shift+F)">${icon(fs ? 'shrink' : 'expand')}</button>
+      ${S.control ? `<button class="tb-btn" data-act="pcpower" title="Restart or sleep this PC">${icon('restart')}</button>` : ''}
       <button class="tb-btn" data-act="settings" title="Settings">${icon('sliders')}</button>
       <button class="tb-btn ${pinned() ? 'on' : ''}" data-act="pin" title="${pinned() ? 'Toolbar kept open (click to let it hide)' : 'Keep the toolbar open'}">${icon('pin')}</button>
       <div class="tb-sep"></div>
@@ -1698,7 +1785,7 @@
     if (!b) return;
     const act = b.dataset.act;
     b.blur(); // so Space / Enter keep going to the PC
-    if (['quality', 'display', 'keys', 'clipboard', 'power', 'cover', 'pads', 'sound', 'capture'].includes(act)) return togglePop(act, b);
+    if (['quality', 'display', 'keys', 'clipboard', 'power', 'pcpower', 'cover', 'pads', 'sound', 'capture'].includes(act)) return togglePop(act, b);
     closePop();
     if (act === 'keyboard') { kbd.focus(); resetKbd(); }
     if (act === 'mouse') { setClient('mouseMode', cfg('mouseMode') === 'relative' ? 'absolute' : 'relative'); if (cfg('mouseMode') === 'relative') toast('Click the picture to lock the mouse. Press Esc to release it.'); else if (document.pointerLockElement) document.exitPointerLock(); }
@@ -2235,7 +2322,17 @@
       html = `<h4>${esc((S.welcome && S.welcome.appName) || 'Beam Remote')}</h4>
         <button class="menu-item" data-power="disconnect"><span>Disconnect</span><small>PC keeps running</small></button>
         <button class="menu-item" data-power="signout"><span>Sign out</span><small>Needs the password next time</small></button>
-        ${S.restart && S.restart.allowed && S.control ? '<button class="menu-item" data-power="sleep"><span>Sleep until…</span><small>Wakes up by itself</small></button><button class="menu-item" data-power="restart"><span>Restart this PC</span><small>Comes back by itself</small></button>' : ''}`;
+        <p class="pop-note">Restart or sleep this PC with the ${icon('restart')} button.</p>`;
+    } else if (kind === 'pcpower') {
+      const allowed = S.restart && S.restart.allowed;
+      html = `<h4>Stuck?</h4>
+        ${FIXES.map(([id, label, , note]) => `<button class="menu-item" data-fix="${id}"><span>${label}</span>${hotkeyOf(id) ? `<kbd>${esc(comboText(hotkeyOf(id)))}</kbd>` : `<small>${note}</small>`}</button>`).join('')}
+        <h4>This PC</h4>
+        <button class="menu-item" data-pc="stream"><span>Restart the stream</span><small>Fixes a frozen or black picture</small></button>
+        <button class="menu-item" data-pc="app"><span>Restart Beam Remote</span><small>On the PC, back in seconds</small></button>
+        ${allowed ? `<button class="menu-item" data-power="sleep"><span>Sleep until…</span><small>Wakes up by itself</small></button>
+        <button class="menu-item" data-power="restart"><span>Restart this PC</span><small>Comes back by itself</small></button>`
+          : '<p class="pop-note">Sleeping or restarting this PC from here is turned off in the app on the PC (Power & sign-in).</p>'}`;
     } else if (kind === 'sleep') {
       html = sleepHtml();
     }
@@ -2300,7 +2397,13 @@
     } else if (d.power === 'disconnect') { closePop(); disconnect(); }
     else if (d.power === 'signout') { closePop(); signOut(); }
     else if (d.power === 'restart') { closePop(); confirmRestart(); }
-    else if (d.power === 'sleep') { closePop(); togglePop('sleep', $('#toolbar [data-act="power"]') || b); }
+    else if (d.power === 'sleep') { closePop(); togglePop('sleep', $('#toolbar [data-act="pcpower"]') || b); }
+    else if (d.fix) { closePop(); runFix(d.fix); }
+    else if (d.pc === 'stream') { closePop(); toast('Restarting the stream…'); send({ t: 'recapture' }); restartTransport('manual'); }
+    else if (d.pc === 'app') {
+      closePop();
+      if (confirm('Restart Beam Remote on the PC?\n\nThe stream stops for a few seconds and this page reconnects by itself. Remote access stays on.')) send({ t: 'restart-app' });
+    }
     else if (d.sleepFor) { setSleepTime(Date.now() + Number(d.sleepFor) * 60000); }
     else if (d.sleep === 'go') confirmSleep();
   });
@@ -2349,7 +2452,7 @@
     renderPanel();
     clearTimeout(S.tbTimer);
   }
-  function closePanel() { $('#panel').hidden = true; S.panelSearch = ''; S.kcBinding = null; showToolbar(1500); }
+  function closePanel() { $('#panel').hidden = true; S.panelSearch = ''; S.kcBinding = null; S.hkBinding = null; showToolbar(1500); }
 
   // Bitrate slider is logarithmic: fine steps at the low end, big steps at the top.
   const BMIN = 300, BMAX = 150000;
@@ -2407,6 +2510,7 @@
     } else if (tab === 'controls') {
       body += TAB_KEYS.controls.map(settingHtml).join('');
       body += `<div class="setting"><label class="switch"><span>Use ⌘ Command as Ctrl (Mac keyboards)</span><input type="checkbox" data-key="client.metaAsCtrl" ${cfg('metaAsCtrl') ? 'checked' : ''}></label></div>`;
+      body += hotkeysHtml();
       body += `<div class="setting"><label class="title">Shortcuts</label><div class="kv">
         <span>Ctrl+Alt+Shift+M</span><b>Show the toolbar (or use the tab at the top)</b><span>Ctrl+Alt+Shift+S</span><b>Cycle the stats overlay</b>
         <span>Ctrl+Alt+Shift+F</span><b>Full screen</b><span>Ctrl+Alt+Shift+P</span><b>Save a screenshot</b>
@@ -2468,12 +2572,14 @@
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.close) return closePanel();
-    if (b.dataset.tab) { S.kcBinding = null; S.panelTab = b.dataset.tab; return renderPanel(); }
+    if (b.dataset.tab) { S.kcBinding = null; S.hkBinding = null; S.panelTab = b.dataset.tab; return renderPanel(); }
     if (b.dataset.bind) {
       if (performance.now() < (S.kcSwallowClick || 0)) { S.kcSwallowClick = 0; return; } // the click that picked a mouse button
       S.kcBinding = S.kcBinding === b.dataset.bind ? null : b.dataset.bind;
       return renderPanel();
     }
+    if (b.dataset.hkSet) { S.hkBinding = S.hkBinding === b.dataset.hkSet ? null : b.dataset.hkSet; return renderPanel(); }
+    if (b.dataset.hkReset) { delete prefs.client.hotkeys; savePrefs(); S.hkBinding = null; renderPanel(); toast('Shortcuts are back to the defaults.'); return; }
     if (b.dataset.kc === 'reset') { delete prefs.client.kcMap; savePrefs(); kcRelease(); S.kcBinding = null; renderPanel(); toast('Keybinds are back to the defaults.'); return; }
     if (b.dataset.preset != null) {
       const p = S.presets[+b.dataset.preset];

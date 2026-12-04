@@ -4,7 +4,7 @@ Stream your whole Windows PC to any web browser (phone, tablet, laptop, another 
 
 ## Install
 
-Run **`Beam-Remote-Setup-1.10.3.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
+Run **`Beam-Remote-Setup-1.10.4.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
 
 Windows may say "Windows protected your PC" because the app isn't code-signed. Click **More info → Run anyway**.
 
@@ -78,7 +78,7 @@ Picture and sound are sent as separate streams, so the browser never delays the 
   - clipboard and "type this text"
   - mouse lock for games
   - sound with a volume slider, the stats overlay, full screen, settings and disconnect
-  - power: **Restart this PC** and **Sleep until…** (see "Power and sign-in")
+  - the PC power button (circular arrow): **Stuck?** fixes, **Restart the stream**, **Restart Beam Remote**, **Sleep until…** and **Restart this PC** (see "If the PC gets stuck" and "Power and sign-in"); the red button disconnects or signs out
   - capture: screenshot, record a clip, picture-in-picture
 - **Capture** (toolbar → camera button): **Screenshot** (`Ctrl + Alt + Shift + P`) saves the full-resolution picture; **Record a clip** (`Ctrl + Alt + Shift + R`) saves video with sound, up to 10 minutes, as MP4 (WebM where the browser can't make MP4); **Picture-in-picture** keeps the stream playing in a small floating window. Everything is saved to the viewing device's Downloads; the PC doesn't notice.
 - **Pausing**: when the stream's tab is hidden, or nothing has been touched for a while (15 minutes by default; Settings → Display), the PC stops sending the picture and stops encoding it if nobody else is watching. Sound keeps playing; the picture is back at once.
@@ -182,9 +182,20 @@ Settings folder: `%APPDATA%\Beam Remote\`.
 
 The app's **Home** page is mainly one switch: **Turn off streaming** / **Turn on streaming** (also in the tray menu). Off disconnects everyone and nobody can sign in; pages that were connected wait and connect again by themselves when it's turned back on. Remote access stops too, except on the PC that runs the activation server.
 
+## If the PC gets stuck
+
+Some windows, like a Windows passkey or security prompt, don't accept simulated clicks and keys, so the mouse seems frozen. The PC power button's **Stuck?** section has fixes that run inside Beam Remote on the PC instead, so they still work then:
+
+- **Unfreeze** (`Ctrl + Alt + Shift + U`): lets go of every key and mouse button, wakes the screen and restarts the picture.
+- **Force-close the app in front** (`Ctrl + Alt + Shift + K`): closes the frozen app or prompt (unsaved work in it is lost).
+- **Show the desktop** (`Ctrl + Alt + Shift + D`): minimizes every window.
+- **Close all apps**, **Restart the stream** and **Restart Beam Remote**: no keys until you set them.
+
+Each device sets its own keys in the stream page's **Settings → Controls → If the PC gets stuck** (they need Ctrl or Alt, so normal typing still reaches the PC). Beam Remote itself and Windows' own programs are never closed. Windows' most protected windows can only be closed once Beam Remote runs as administrator (App & updates → Restart as administrator, done once at the PC).
+
 ## Power and sign-in
 
-From the stream page's power menu:
+From the stream page's PC power button:
 
 - **Restart this PC**: the PC restarts, Beam Remote opens again on its own (once, even if it doesn't normally start with Windows), turns remote access back on, and the page reconnects by itself.
 - **Sleep until…**: pick a time or 1, 2, 4 or 8 hours. The PC sleeps, or hibernates (no power at all), and wakes itself at that time through a Windows wake-up task. Beam Remote keeps the screen on for 10 minutes after waking so you can connect. A PC that's completely shut down can't be woken by Windows, so there's no timed shutdown.

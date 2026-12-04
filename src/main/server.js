@@ -531,6 +531,8 @@ class StreamServer extends EventEmitter {
       case 'cover': if (typeof m.mode === 'string') this.emit('cover', c, m.mode); break;
       case 'update-install': this.emit('update-install', c); break;
       case 'restart-pc': this.emit('restart-pc', c); break;
+      case 'restart-app': this.emit('restart-app', c); break;
+      case 'fix': if (typeof m.action === 'string') this.emit('fix', c, m.action); break;
       case 'sleep-pc': this.emit('sleep-pc', c, { until: Number(m.until), hibernate: !!m.hibernate }); break;
       case 'keyframe': this.requestKey(); break;
       // The page is hidden or nobody is using it: no picture until it's back (sound carries on).
