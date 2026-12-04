@@ -31,6 +31,7 @@ const HEADER = 14;          // binary frame header: type u8, flags u8, seq u32, 
 const GRACE_MS = 25000;     // a dropped session waits this long for its page to come back
 const NOT_ACTIVATED = 'This copy of Beam Remote isn\'t activated yet. Open the app on the PC and enter its activation code.';
 const REMOVED = "The owner removed this copy's access to Beam Remote, so it can't be reached from other devices.";
+const STREAMING_OFF = 'Streaming is turned off on this PC. It can be turned back on in Beam Remote on the PC.';
 const KEY_GAP_MS = 250;     // keyframe requests closer together than this share one keyframe
 const KEY_RETRY_MS = 400;   // a page still waiting for a keyframe asks again after this long
 const HELLO_MS = 4000;      // time a new socket gets to say hello
@@ -75,10 +76,14 @@ const isLoopback = a => a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.
 
 // The real address of the person connecting. Tunnels run on this PC, so their requests
 // come from loopback with the visitor's address in a header; only then is it trusted.
-function clientIp(req) {
+// Cloudflare sets CF-Connecting-IP itself, so it's believed only when the tunnel is Cloudflare's
+// (through another tunnel a visitor could simply send that header). Other tunnels add the
+// visitor's address to the end of X-Forwarded-For; anything before it came from the visitor.
+function clientIp(req, { cloudflare = true } = {}) {
   const raw = req.socket.remoteAddress || '';
   if (isLoopback(raw)) {
-    const fwd = req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+    const fwd = (cloudflare && String(req.headers['cf-connecting-ip'] || '').trim()) || forwarded[forwarded.length - 1];
     if (fwd) return { ip: fwd, tunnel: true };
   }
   return { ip: raw.replace(/^::ffff:/, ''), tunnel: false };
@@ -113,6 +118,7 @@ class StreamServer extends EventEmitter {
     // and the owner's copy answers other copies' activation requests.
     this.isActivated = () => true;
     this.isRevoked = () => false; // the owner took this copy's access away
+    this.isStreaming = () => true; // the owner can turn streaming off (Home)
     this.licenseHub = null;
     this.status = { http: null, https: null, error: null };
     this.timers = [setInterval(() => this.beat(), HEARTBEAT_MS), setInterval(() => this.tick(), TICK_MS)];
@@ -160,6 +166,9 @@ class StreamServer extends EventEmitter {
   }
 
   embedOrigins() { return parseEmbedOrigins(this.config.get('security.embedOrigins')); }
+
+  // The visitor's address, believing CF-Connecting-IP only behind a Cloudflare tunnel.
+  ipOf(req) { return clientIp(req, { cloudflare: /^cloudflare/.test(String(this.config.get('network.tunnel') || '')) }); }
 
   lockedText() { return this.isRevoked() ? REMOVED : NOT_ACTIVATED; }
 
@@ -227,7 +236,7 @@ class StreamServer extends EventEmitter {
   async handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
-    const { ip, tunnel } = clientIp(req);
+    const { ip, tunnel } = this.ipOf(req);
     const secure = !!req.socket.encrypted || (tunnel && /https/i.test(String(req.headers['x-forwarded-proto'] || req.headers['cf-visitor'] || '')));
 
     if (p.startsWith('/api/')) {
@@ -246,6 +255,7 @@ class StreamServer extends EventEmitter {
     }
     if (p === '/api/login' && req.method === 'POST') {
       if (!this.isActivated()) return this.json(res, 200, { ok: false, error: this.lockedText() });
+      if (!this.isStreaming()) return this.json(res, 200, { ok: false, error: STREAMING_OFF });
       if (!this.sameOrigin(req) && !this.embedOrigins().length) return this.json(res, 403, { ok: false, error: 'Blocked: request came from another website.' });
       let body;
       try { body = await readBody(req); } catch { return this.json(res, 413, { ok: false }); }
@@ -331,7 +341,7 @@ class StreamServer extends EventEmitter {
     try { oh = new URL(origin).host.toLowerCase(); } catch { return false; }
     const hosts = [req.headers.host, req.headers['x-forwarded-host']].filter(Boolean).map(h => String(h).split(',')[0].trim().toLowerCase());
     if (hosts.includes(oh)) return true;
-    const { tunnel } = clientIp(req);
+    const { tunnel } = this.ipOf(req);
     return tunnel && origin.startsWith('https://') && !!this.tunnelHost && oh === this.tunnelHost;
   }
 
@@ -339,7 +349,7 @@ class StreamServer extends EventEmitter {
     const url = new URL(req.url, 'http://x');
     const reject = (code, text) => { socket.write(`HTTP/1.1 ${code} ${text}\r\n\r\n`); socket.destroy(); };
     if (url.pathname !== '/ws') return reject(404, 'Not Found');
-    const { ip, tunnel } = clientIp(req);
+    const { ip, tunnel } = this.ipOf(req);
     if (!this.auth.ipAllowed(ip)) return reject(403, 'Forbidden');
     const same = this.sameOrigin(req);
     if (!same && !this.embedOrigins().length) {
@@ -357,6 +367,12 @@ class StreamServer extends EventEmitter {
     if (!this.isActivated()) {
       try { ws.send(JSON.stringify({ t: 'auth-failed', message: this.lockedText() })); } catch { /* ignore */ }
       try { ws.close(4403, 'Not activated'); } catch { /* ignore */ }
+      return;
+    }
+    if (!this.isStreaming()) {
+      // Pages keep their sign-in and connect again by themselves once streaming is back on.
+      try { ws.send(JSON.stringify({ t: 'streaming-off', message: STREAMING_OFF })); } catch { /* ignore */ }
+      try { ws.close(4409, 'Streaming off'); } catch { /* ignore */ }
       return;
     }
     this.pending.add(ws);
@@ -514,6 +530,8 @@ class StreamServer extends EventEmitter {
       case 'display': this.emit('display', c, m.id); break;
       case 'cover': if (typeof m.mode === 'string') this.emit('cover', c, m.mode); break;
       case 'update-install': this.emit('update-install', c); break;
+      case 'restart-pc': this.emit('restart-pc', c); break;
+      case 'sleep-pc': this.emit('sleep-pc', c, { until: Number(m.until), hibernate: !!m.hibernate }); break;
       case 'keyframe': this.requestKey(); break;
       // The page is hidden or nobody is using it: no picture until it's back (sound carries on).
       case 'pause': {
@@ -616,6 +634,16 @@ class StreamServer extends EventEmitter {
   }
 
   kickAll(reason) { for (const id of [...this.clients.keys()]) this.kick(id, reason); }
+
+  // Streaming turned off: everyone is disconnected, but their pages stay signed in and come back
+  // by themselves when it's turned on again.
+  streamingOff() {
+    for (const c of [...this.clients.values()]) {
+      this.send(c.id, { t: 'streaming-off', message: STREAMING_OFF });
+      this.finish(c, 'streaming off');
+    }
+    for (const ws of this.pending) { try { ws.close(4409, 'Streaming off'); } catch { /* ignore */ } }
+  }
 }
 
 module.exports = { StreamServer, deviceName, clientIp, parseEmbedOrigins, HEADER, GRACE_MS };

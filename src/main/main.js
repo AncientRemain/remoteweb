@@ -3,10 +3,10 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { spawn } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const {
   app, BrowserWindow, Tray, Menu, ipcMain, session, desktopCapturer, screen, shell,
-  powerSaveBlocker, Notification, clipboard, nativeImage, dialog, nativeTheme,
+  powerSaveBlocker, powerMonitor, Notification, clipboard, nativeImage, dialog, nativeTheme,
 } = require('electron');
 
 // Let Windows' graphics-card H.264 encoders handle WebRTC's baseline profile too.
@@ -76,7 +76,7 @@ process.on('unhandledRejection', e => logError('unhandledRejection', e));
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => showWindow());
+  app.on('second-instance', (e, argv) => { if (!(argv || []).includes('--woke')) showWindow(); });
   app.setAppUserModelId('app.beamremote.desktop');
   app.whenReady().then(boot).catch(e => {
     dialog.showErrorBox('Beam Remote could not start', String(e && e.stack || e));
@@ -96,7 +96,8 @@ async function boot() {
   license = new License({
     dir: USER_DIR, log: dbg, version: VERSION,
     onHubEvent: text => auth.record('license', text),
-    ...(dev && process.env.BEAM_LICENSE_HUB ? { hubUrl: process.env.BEAM_LICENSE_HUB } : {}),
+    // A copy run from source never talks to the real activation server unless told which one to use.
+    ...(dev ? { hubUrl: process.env.BEAM_LICENSE_HUB || 'http://127.0.0.1:9' } : {}),
     ...(dev && process.env.BEAM_LICENSE_PUBKEY ? { publicKey: process.env.BEAM_LICENSE_PUBKEY } : {}),
     ...(dev && process.env.BEAM_LICENSE_CUTOFF ? { cutoff: Date.parse(process.env.BEAM_LICENSE_CUTOFF) } : {}),
   });
@@ -118,6 +119,7 @@ async function boot() {
     config, auth, webDir: WEB_DIR, assetsDir: ASSETS, userDir: USER_DIR, version: VERSION, getWelcome: welcomeFor,
   });
   server.isActivated = () => license.activated;
+  server.isStreaming = () => config.get('app.streaming') !== false;
   server.isRevoked = () => !!license.public().revoked;
   server.licenseHub = license.hub;
   // Copies set up before paid copies existed ask the activation server to let them sell.
@@ -222,8 +224,16 @@ async function boot() {
   let resumed = null;
   const resumeFile = path.join(USER_DIR, 'update-resume.json');
   try { resumed = JSON.parse(fs.readFileSync(resumeFile, 'utf8')); fs.unlinkSync(resumeFile); } catch { /* not after an update */ }
-  const tunnelWasOn = !!(resumed && resumed.tunnel && Date.now() - resumed.at < 30 * 60000);
-  if ((config.get('network.tunnelAutoStart') || tunnelWasOn) && config.get('network.tunnel') !== 'none' && auth.passwordSet) startTunnel();
+  // Back from a restart asked for on the stream page (within 3 hours, even with Windows updates).
+  let afterRestart = null;
+  const restartFile = path.join(USER_DIR, 'restart-resume.json');
+  try { afterRestart = JSON.parse(fs.readFileSync(restartFile, 'utf8')); fs.unlinkSync(restartFile); } catch { /* not after a restart */ }
+  if (afterRestart && !(Date.now() - afterRestart.at < 3 * 3600e3)) afterRestart = null;
+  if (afterRestart) auth.record('restart', `Back after the restart${afterRestart.tunnel ? '. Remote access was turned back on' : ''}.`);
+  const tunnelWasOn = !!(resumed && resumed.tunnel && Date.now() - resumed.at < 30 * 60000) || !!(afterRestart && afterRestart.tunnel);
+  const streamingOn = config.get('app.streaming') !== false || license.kind === 'hub';
+  if ((config.get('network.tunnelAutoStart') || tunnelWasOn) && config.get('network.tunnel') !== 'none' && auth.passwordSet && streamingOn) startTunnel();
+  powerMonitor.on('resume', onResume);
 
   setInterval(tick, 1000);
   setInterval(adaptBitrate, 2000);
@@ -489,7 +499,267 @@ function welcomeFor(c) {
     update: updatePublic(),
     cover: cover.publicState(),
     controllers: controllersInfo(),
+    restart: restartInfo(c),
   };
+}
+
+// ------------------------------------------------------------------ streaming on/off (Home)
+// Off: everyone is disconnected and nobody can connect. Remote access stops too, except on the
+// activation server, which other copies still need. On: remote access starts again if it's set up.
+function applyStreaming() {
+  const on = config.get('app.streaming') !== false;
+  if (on) {
+    auth.record('streaming', 'Streaming was turned on.');
+    if (config.get('network.tunnel') !== 'none' && auth.passwordSet && ['stopped', 'error'].includes(tunnel.status.state)) startTunnel();
+  } else {
+    auth.record('streaming', 'Streaming was turned off. Connected devices were disconnected.');
+    server.streamingOff();
+    if (license.kind !== 'hub') tunnel.stop();
+  }
+  updateTray();
+  sendToWindow('beam:state', state());
+  sendToWindow('beam:status', status());
+}
+
+// ------------------------------------------------------------------ Windows power settings
+// What remote restarts and timed sleeps need from Windows, read without admin rights. Changing
+// the power plan needs admin, so changes go through Windows' own prompt (one prompt per change).
+const POWER = {
+  SUB_NONE: 'fea3413e-7e05-4911-9a71-700331f1c294', CONSOLELOCK: '0e796bdb-100d-47d6-a2d5-f7d2daa51f51',
+  SUB_SLEEP: '238c9fa8-0aad-41ed-83f4-97be242c8f20', RTCWAKE: 'bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d',
+};
+let powerCache = null, powerCacheAt = 0;
+
+function regValue(key, name) {
+  try {
+    const out = execFileSync('reg', ['query', key, '/v', name], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+    const m = new RegExp(`${name}\\s+REG_\\w+\\s+(\\S+)`, 'i').exec(out);
+    return m ? m[1] : null;
+  } catch { return null; }
+}
+
+function powerSettings(fresh = false) {
+  if (process.platform !== 'win32') return { supported: false };
+  if (powerCache && !fresh && Date.now() - powerCacheAt < 30000) return powerCache;
+  const scheme = regValue('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes', 'ActivePowerScheme');
+  const num = v => (v == null ? null : Number(v));
+  // Sign-in after waking: a policy wins; then the power plan; not set = Windows' default (ask).
+  const policyLock = num(regValue(`HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\${POWER.CONSOLELOCK}`, 'ACSettingIndex'));
+  const planLock = scheme ? num(regValue(`HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\${scheme}\\${POWER.SUB_NONE}\\${POWER.CONSOLELOCK}`, 'ACSettingIndex')) : null;
+  const lock = policyLock != null ? policyLock : planLock;
+  let wakeTimers = null, hibernate = false;
+  try {
+    const q = execFileSync('powercfg', ['/q', 'SCHEME_CURRENT', POWER.SUB_SLEEP, POWER.RTCWAKE], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+    const m = /Current AC Power Setting Index:\s*0x([0-9a-f]+)/i.exec(q);
+    if (m) wakeTimers = parseInt(m[1], 16) !== 0; // 1 = on, 2 = important ones only
+  } catch { /* unknown */ }
+  try {
+    const a = execFileSync('powercfg', ['/a'], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+    hibernate = /^\s+Hibernate\s*$/im.test(a.split(/not available/i)[0]);
+  } catch { /* unknown */ }
+  powerCache = {
+    supported: true,
+    autoSignIn: autoSignIn(),
+    signInOnWake: lock == null ? true : lock !== 0,
+    signInOnWakeLocked: policyLock != null,
+    wakeTimers: wakeTimers !== false,
+    hibernate,
+  };
+  powerCacheAt = Date.now();
+  return powerCache;
+}
+
+// Runs powercfg commands as administrator, behind one Windows prompt. 'ok', 'cancelled' or 'failed'.
+function runElevated(commands) {
+  if (!app.isPackaged) { console.log('[power] dry run: would run as administrator:', commands.map(a => a.join(' ')).join(' ; ')); return Promise.resolve('dry-run'); }
+  const ps = s => `'${String(s).replace(/'/g, "''")}'`;
+  const script = commands.map(a => `& ${ps(a[0])} ${a.slice(1).map(ps).join(' ')}; if ($LASTEXITCODE) { exit $LASTEXITCODE }`).join('\n') + '\nexit 0';
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  const outer = `try { $p = Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}'; exit $p.ExitCode } catch { exit 1223 }`;
+  return new Promise(resolve => {
+    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', outer], { windowsHide: true, timeout: 120000 }, err => {
+      if (!err) return resolve('ok');
+      resolve(err.code === 1223 ? 'cancelled' : 'failed');
+    });
+  });
+}
+
+async function setPowerSetting(what, on) {
+  const plan = (sub, setting, value) => [
+    ['powercfg', '/setacvalueindex', 'SCHEME_CURRENT', sub, setting, String(value)],
+    ['powercfg', '/setdcvalueindex', 'SCHEME_CURRENT', sub, setting, String(value)],
+  ];
+  let commands;
+  if (what === 'signInOnWake') commands = plan(POWER.SUB_NONE, POWER.CONSOLELOCK, on ? 1 : 0);
+  else if (what === 'wakeTimers') commands = plan(POWER.SUB_SLEEP, POWER.RTCWAKE, on ? 1 : 0);
+  else if (what === 'remoteReady') commands = [...plan(POWER.SUB_NONE, POWER.CONSOLELOCK, 0), ...plan(POWER.SUB_SLEEP, POWER.RTCWAKE, 1)];
+  else return { result: 'failed', power: powerSettings(true) };
+  commands.push(['powercfg', '/setactive', 'SCHEME_CURRENT']);
+  const result = await runElevated(commands);
+  if (result === 'ok') auth.record('power', `Windows setting changed: ${what === 'remoteReady' ? 'no sign-in after waking, wake timers on' : `${what} ${on ? 'on' : 'off'}`}.`);
+  return { result, power: powerSettings(true) };
+}
+
+// Automatic sign-in is changed in Windows' own window (netplwiz), so the Windows password is only
+// ever typed into Windows. It needs admin, so Windows asks first.
+function openAutoSignIn() {
+  if (!app.isPackaged) { console.log('[power] dry run: would open netplwiz as administrator'); return 'dry-run'; }
+  execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'try { Start-Process netplwiz -Verb RunAs } catch { exit 1223 }'], { windowsHide: true }, () => {});
+  return 'ok';
+}
+
+// ------------------------------------------------------------------ sleep until a time
+// From the stream page: a Windows task set to wake the PC at that time, then sleep (or hibernate).
+// Beam Remote keeps running through it, so remote access comes back on its own after the wake.
+const WAKE_TASK = 'Beam Remote wake';
+let sleepPlan = null, awakeHoldId = null, awakeHoldTimer = null;
+
+function localIso(ms) {
+  const d = new Date(ms), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+const xmlText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function createWakeTask(until, cb) {
+  const args = [...(app.isPackaged ? [] : [`"${APP_DIR}"`]), ...(dataArg ? [`"${dataArg}"`] : []), '--hidden', '--woke'].join(' ');
+  const xml = `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Wakes this PC at the time chosen in Beam Remote. Removed after the wake.</Description></RegistrationInfo>
+  <Triggers><TimeTrigger><StartBoundary>${localIso(until)}</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>
+  <Settings>
+    <WakeToRun>true</WakeToRun>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+  </Settings>
+  <Actions><Exec><Command>${xmlText(process.execPath)}</Command><Arguments>${xmlText(args)}</Arguments></Exec></Actions>
+</Task>`;
+  const file = path.join(os.tmpdir(), `beam-wake-${process.pid}.xml`);
+  try { fs.writeFileSync(file, '\ufeff' + xml, 'utf16le'); } catch (e) { cb(e); return; }
+  execFile('schtasks', ['/Create', '/TN', WAKE_TASK, '/XML', file, '/F'], { windowsHide: true }, err => {
+    try { fs.unlinkSync(file); } catch { /* ignore */ }
+    cb(err);
+  });
+}
+
+function sleepPc(c, { until, hibernate }) {
+  if (process.platform !== 'win32' || !config.get('security.allowControl') || !config.get('security.allowRestart')) {
+    server.send(c.id, { t: 'notice', kind: 'info', message: 'Sleeping this PC from a device is turned off in the app on the PC.' });
+    return;
+  }
+  const now = Date.now();
+  if (!(until > now + 2 * 60000 && until < now + 7 * 86400000)) {
+    server.send(c.id, { t: 'notice', kind: 'info', message: 'Pick a wake-up time at least 2 minutes from now and within a week.' });
+    return;
+  }
+  const p = powerSettings(true);
+  const mode = hibernate && p.hibernate ? 'hibernate' : 'sleep';
+  sleepPlan = { until, mode, tunnel: ['online', 'starting', 'downloading'].includes(tunnel.status.state) };
+  const when = new Date(until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  auth.record('sleep', `${c.device} put this PC to ${mode} until ${when}.`, c.ip);
+  server.broadcast({ t: 'notice', kind: 'sleeping', until, mode, signInOnWake: p.signInOnWake });
+  try { input.releaseAll(); } catch { /* ignore */ }
+  // A copy run from source (tests) never sleeps the PC or adds a task.
+  if (!app.isPackaged) { console.log(`[sleep] dry run: would add the wake task for ${localIso(until)} and ${mode}`); return; }
+  createWakeTask(until, err => {
+    if (err) {
+      // No wake-up, no sleep: you'd be locked out until someone pressed the power button.
+      sleepPlan = null;
+      auth.record('sleep', `The wake-up time could not be set (${err.message}), so the PC stayed on.`);
+      server.broadcast({ t: 'notice', kind: 'info', message: 'The PC could not set its wake-up time, so it stayed on.' });
+      return;
+    }
+    const state = mode === 'hibernate' ? 'Hibernate' : 'Suspend';
+    setTimeout(() => execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      `Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState('${state}', $false, $false)`], { windowsHide: true }, () => {}), 3000);
+  });
+}
+
+// Back from sleep or hibernate. After a timed wake Windows counts as "unattended" and would sleep
+// again within about 2 minutes, so the screen is woken and the PC held awake for 10 minutes.
+function onResume() {
+  const plan = sleepPlan;
+  sleepPlan = null;
+  if (!plan) return;
+  execFile('schtasks', ['/Delete', '/TN', WAKE_TASK, '/F'], { windowsHide: true }, () => {});
+  auth.record('sleep', Date.now() >= plan.until - 120000 ? 'Woke up at the set time.' : 'Woke up early.');
+  wakeDisplay();
+  setTimeout(wakeDisplay, 15000);
+  holdAwake(10 * 60000);
+  if (plan.tunnel) setTimeout(() => { if (tunnel.status.state !== 'online') { tunnel.stop(); startTunnel(); } }, 60000);
+}
+
+function holdAwake(ms) {
+  clearTimeout(awakeHoldTimer);
+  if (awakeHoldId === null) awakeHoldId = powerSaveBlocker.start('prevent-display-sleep');
+  awakeHoldTimer = setTimeout(() => { if (awakeHoldId !== null) { powerSaveBlocker.stop(awakeHoldId); awakeHoldId = null; } }, ms);
+}
+
+// ------------------------------------------------------------------ restart this PC
+// From the stream page's power menu. Beam Remote opens once after Windows signs in (a RunOnce
+// entry, so "Start when I sign in to Windows" can stay off) and turns remote access back on if it
+// was on, so the page that asked reconnects by itself. Windows has to sign in on its own for that
+// (automatic sign-in); otherwise the PC waits at the sign-in screen until someone signs in.
+const RUNONCE_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce';
+const RUNONCE_NAME = 'BeamRemoteAfterRestart';
+let autoSignInValue = null, autoSignInAt = 0, restartingPc = false;
+
+// Does Windows sign in by itself at startup? (netplwiz or Sysinternals Autologon set this.)
+function autoSignIn() {
+  if (process.platform !== 'win32') return false;
+  if (autoSignInValue === null || Date.now() - autoSignInAt > 60000) {
+    autoSignInAt = Date.now();
+    try {
+      const out = execFileSync('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon', '/v', 'AutoAdminLogon'], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+      autoSignInValue = /AutoAdminLogon\s+REG_SZ\s+1\b/i.test(out);
+    } catch { autoSignInValue = false; }
+  }
+  return autoSignInValue;
+}
+
+function restartInfo(c) {
+  const p = powerSettings();
+  return {
+    allowed: process.platform === 'win32' && !!config.get('security.allowControl') && !!config.get('security.allowRestart'),
+    autoSignIn: autoSignIn(),
+    wakeTimers: p.wakeTimers,
+    signInOnWake: p.signInOnWake,
+    hibernate: p.hibernate,
+    // A quick tunnel gets a new address after a restart; your own domain, the home network and Tailscale keep theirs.
+    sameAddress: !(c && c.tunnel && config.get('network.tunnel') === 'cloudflare'),
+  };
+}
+
+function restartPc(c) {
+  if (restartingPc) return;
+  if (process.platform !== 'win32' || !config.get('security.allowControl') || !config.get('security.allowRestart')) {
+    server.send(c.id, { t: 'notice', kind: 'info', message: 'Restarting this PC from a device is turned off in the app on the PC.' });
+    return;
+  }
+  restartingPc = true;
+  const tunnelOn = ['online', 'starting', 'downloading'].includes(tunnel.status.state);
+  try { fs.writeFileSync(path.join(app.getPath('userData'), 'restart-resume.json'), JSON.stringify({ tunnel: tunnelOn, at: Date.now() })); } catch (e) { dbg('restart: could not save the resume note:', e.message); }
+  const start = [`"${process.execPath}"`, ...(app.isPackaged ? [] : [`"${APP_DIR}"`]), ...(dataArg ? [`"${dataArg}"`] : []), '--hidden'].join(' ');
+  auth.record('restart', `${c.device} restarted this PC from the stream page.`, c.ip);
+  server.broadcast({ t: 'notice', kind: 'restarting', autoSignIn: autoSignIn() });
+  try { input.releaseAll(); } catch { /* ignore */ }
+  // A copy run from source (tests) never restarts the PC or touches the registry.
+  if (!app.isPackaged) {
+    console.log(`[restart] dry run: would add RunOnce ${RUNONCE_NAME} = ${start} and run "shutdown /r /t 5"`);
+    restartingPc = false;
+    return;
+  }
+  execFile('reg', ['add', RUNONCE_KEY, '/v', RUNONCE_NAME, '/t', 'REG_SZ', '/d', start, '/f'], { windowsHide: true }, err => {
+    if (err) dbg('restart: could not add the RunOnce entry:', err.message); // restart anyway
+    execFile('shutdown', ['/r', '/t', '5', '/c', 'Beam Remote is restarting this PC for a connected device.'], { windowsHide: true }, err2 => {
+      if (!err2) return;
+      restartingPc = false;
+      try { fs.unlinkSync(path.join(app.getPath('userData'), 'restart-resume.json')); } catch { /* ignore */ }
+      auth.record('restart', `The restart did not start: ${err2.message}`);
+      server.broadcast({ t: 'notice', kind: 'info', message: 'The PC could not restart. Try again, or restart it from the Start menu.' });
+    });
+  });
 }
 
 const QUALITY_KEYS = ['resolution', 'fps', 'bitrateKbps', 'codec', 'audio', 'audioQuality', 'contentHint', 'degradation', 'transport', 'keyframeSeconds', 'hardwareEncoding'];
@@ -565,6 +835,9 @@ function wireServer() {
     // Some helper processes (e.g. Chromium's audio service) only start once streaming does.
     setTimeout(updatePriority, 4000);
   });
+
+  server.on('restart-pc', c => restartPc(c));
+  server.on('sleep-pc', (c, opts) => sleepPc(c, opts));
 
   // "Install now" from the stream page (the person connected is normally this PC's owner).
   server.on('update-install', c => {
@@ -872,6 +1145,7 @@ function duration(ms) {
 // ------------------------------------------------------------------ settings changes
 function onConfigChanged(changed, fromFile) {
   if (changed.some(p => p.startsWith('server.'))) startServer();
+  if (changed.includes('app.streaming')) applyStreaming();
   if (changed.includes('security.allowControllers') || changed.includes('security.allowControl')) {
     if (!config.get('security.allowControllers') || !config.get('security.allowControl')) for (const c of server.clients.values()) pads.releaseClient(c.id);
     server.broadcast({ t: 'controllers', ...controllersInfo() });
@@ -1039,6 +1313,8 @@ function state() {
     packaged: app.isPackaged,
     coverSupported: cover ? cover.supported : false,
     license: license ? license.public() : { kind: 'none', activated: false, canSell: false },
+    autoSignIn: autoSignIn(),
+    power: powerSettings(),
   };
 }
 
@@ -1143,8 +1419,10 @@ function updateTray() {
   const name = config.get('appearance.appName');
   const line = n ? `Streaming to ${n} device${n > 1 ? 's' : ''}` : auth.passwordSet ? 'Ready' : 'Not set up yet';
   tray.setToolTip(`${name}: ${line}${t.state === 'online' ? ' · remote access on' : ''}`);
+  const streamingOn = config.get('app.streaming') !== false;
   const items = [
-    { label: `${name}: ${line}`, enabled: false },
+    { label: `${name}: ${streamingOn ? line : 'Streaming is off'}`, enabled: false },
+    { label: streamingOn ? 'Turn off streaming' : 'Turn on streaming', click: () => config.update({ 'app.streaming': !streamingOn }) },
     { type: 'separator' },
     { label: 'Open', click: showWindow },
     { label: 'Open stream page in browser', click: () => openExternal(`http://localhost:${config.get('server.port')}`) },
@@ -1203,6 +1481,10 @@ handle('beam:totpDisable', () => { auth.disableTotp(); sendToWindow('beam:state'
 handle('beam:signOutAll', () => { auth.signOutAll(); server.kickAll('You were signed out from the PC.'); sendToWindow('beam:state', state()); return true; });
 handle('beam:kick', id => { server.kick(id, 'The PC owner disconnected you.'); return true; });
 handle('beam:tunnelStart', () => { startTunnel(); return true; });
+handle('beam:setStreaming', on => { config.update({ 'app.streaming': !!on }); return config.get('app.streaming'); });
+handle('beam:powerSettings', () => powerSettings(true));
+handle('beam:powerSet', (what, value) => setPowerSetting(String(what), !!value));
+handle('beam:openAutoSignIn', () => openAutoSignIn());
 handle('beam:tunnelStop', () => { tunnel.stop(); return true; });
 handle('beam:tunnelLog', () => tunnel.lines.slice(-60));
 handle('beam:domainSetup', opts => setupDomain(opts || {}));

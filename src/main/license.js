@@ -36,6 +36,7 @@ const MAX_UNUSED = 30;   // a seller's unsold codes at any time
 const MAX_BATCH = 10;    // codes made in one go
 const MAX_WAITING = 200; // open access requests at any time
 const MAX_KEPT = 600;    // access requests remembered (open ones are never dropped)
+const MAX_FOUNDER_WAIT = 100; // early copies waiting for the owner to let them sell
 
 // Text someone typed, made safe to keep and show: one line, no control characters, capped.
 const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -123,17 +124,21 @@ class Hub {
     const db = readJson(this.file) || {};
     this.db = {
       v: 1,
-      settings: { price: '$20', note: '', autoFounders: true, ...(db.settings || {}) },
+      settings: { price: '$20', note: '', ...(db.settings || {}) },
       sellers: db.sellers || {},
       codes: db.codes || {},
       pending: db.pending || {},
       requests: db.requests || {},
       copies: db.copies || {},
+      dismissed: db.dismissed || {},
     };
+    // Before 1.10.3 early copies could become sellers by themselves; anyone could pretend to be one.
+    delete this.db.settings.autoFounders;
     this.syncCopies();
     this.hits = new Map();   // ip -> request times (everything)
     this.fails = new Map();  // ip -> wrong-code times
     this.asks = new Map();   // ip -> access-request times
+    this.founderAsks = new Map(); // ip -> times an early copy first asked to sell
   }
 
   sellerName(by) {
@@ -210,8 +215,10 @@ class Hub {
     this.touch(c, { pcName, os: osName, version });
     if (c.revoked) { this.save(); return { ok: true, status: 'revoked' }; }
     const out = { ok: true, status: 'active', kind: c.kind };
-    if (c.kind === 'seller' && (!held || held.kind !== 'seller' || held.sid !== c.sid)) {
-      let sl = c.sid ? this.db.sellers[c.sid] : null;
+    const own = c.sid ? this.db.sellers[c.sid] : null;
+    // Seller keys go only to a copy that holds a license for this PC: anyone can claim a PC's id.
+    if (c.kind === 'seller' && held && (held.kind !== 'seller' || held.sid !== c.sid || !own || !own.secret)) {
+      let sl = own;
       if (!sl || sl.pc !== pc) { sl = this.newSeller('granted', pc); c.sid = sl.sid; }
       sl.blocked = false;
       out.secret = this.rekey(sl);
@@ -232,6 +239,7 @@ class Hub {
     if (kind === 'seller' || kind === 'user') {
       c.kind = kind;
       if (sl) sl.blocked = kind !== 'seller' || c.revoked;
+      if (kind === 'seller' && sl) sl.secret = null; // a fresh key next time this copy asks or checks in
       if (kind === 'seller' && !sl) { const n = this.newSeller('granted', pc); n.blocked = !!c.revoked; c.sid = n.sid; }
       this.notify(`${this.copyName(c)} ${kind === 'seller' ? 'can now sell copies' : 'can no longer sell copies'}.`);
     }
@@ -360,7 +368,7 @@ class Hub {
     if (!this.allow(ip)) return { ok: false, error: 'Too many tries. Wait a few minutes and try again.' };
     try {
       if (what === 'redeem') return this.redeem(body || {}, ip);
-      if (what === 'founder') return this.founder(body || {});
+      if (what === 'founder') return this.founder(body || {}, ip);
       if (what === 'seller') return this.sellerRequest(body || {});
       if (what === 'request') return this.request(body || {}, ip);
       if (what === 'request-status') return this.requestStatus(body || {});
@@ -400,23 +408,41 @@ class Hub {
     return { ok: true, kind: rec.kind, license, secret };
   }
 
-  // A copy that was set up before copies were paid for asks to sell.
-  founder({ pc, since, pcName, os: osName, version }) {
+  // A copy that was set up before copies were paid for asks to sell. That claim can't be checked
+  // (anyone can send it), so the owner allows each one from the Seller tab. Once allowed and given
+  // its seller key, only that copy (with its key or its seller license) can ask again.
+  founder({ pc, since, secret: key, license: held, pcName, os: osName, version }, ip = '?') {
     if (!validPc(pc)) return { ok: false, error: 'This copy sent a bad request.' };
     const known = this.db.copies[pc];
     if (known && known.revoked) return this.removedError();
-    if (known && known.kind === 'user') return { ok: false, blocked: true, error: 'Selling is turned off for this copy.' };
-    let s = Object.values(this.db.sellers).find(x => x.pc === pc && x.kind === 'founder');
-    if (s && s.blocked) return { ok: false, blocked: true, error: 'Selling is turned off for this copy.' };
+    const off = { ok: false, blocked: true, error: 'Selling is turned off for this copy.' };
+    if (known && known.kind === 'user') return off;
+    const s = Object.values(this.db.sellers).find(x => x.pc === pc && x.kind === 'founder');
+    if (s && s.blocked) return off;
     if (!s) {
-      const early = Number(since) > 0 && Number(since) < this.cutoff;
-      if (!early || !this.db.settings.autoFounders) {
-        this.db.pending[pc] = { pc, since: Number(since) || 0, at: Date.now() };
-        this.save();
-        return { ok: false, pending: true, error: 'Selling isn\'t turned on for this copy yet.' };
+      if (this.db.dismissed[pc]) return off;
+      const waiting = this.db.pending[pc];
+      if (!waiting) {
+        const now = Date.now();
+        const recent = (this.founderAsks.get(ip) || []).filter(t => now - t < 3600000);
+        if (recent.length >= 5) return { ok: false, pending: true, error: 'Too many requests from this network. Try again in an hour.' };
+        if (Object.keys(this.db.pending).length >= MAX_FOUNDER_WAIT) return { ok: false, pending: true, error: 'Too many copies are waiting right now. Try again later.' };
+        recent.push(now);
+        this.founderAsks.set(ip, recent);
+        if (this.founderAsks.size > 5000) this.founderAsks.clear();
       }
-      s = this.newSeller('founder', pc);
-      this.notify(`A copy that had Beam Remote before it was paid for can now sell (seller ${s.sid}).`);
+      this.db.pending[pc] = {
+        pc, since: Number(since) || 0, at: waiting ? waiting.at : Date.now(), early: Number(since) > 0 && Number(since) < this.cutoff,
+        pcName: clip(pcName, 40) || (waiting && waiting.pcName) || '', os: clip(osName, 30) || (waiting && waiting.os) || '', version: clip(version, 20) || (waiting && waiting.version) || '',
+      };
+      this.save();
+      if (!waiting) this.notify(`A copy that says it had Beam Remote before it was paid for asked to sell${pcName ? ` (${clip(pcName, 40)})` : ''}. Allow it or dismiss it in the Seller tab.`);
+      return { ok: false, pending: true, error: 'The owner needs to allow this copy to sell first. It starts working by itself once they do.' };
+    }
+    if (s.secret) {
+      const lic = readLicense(held, this.publicKey);
+      const proven = (typeof key === 'string' && sha256(key) === s.secret) || (lic && lic.pc === pc && lic.kind === 'seller' && lic.sid === s.sid);
+      if (!proven) return { ok: false, error: 'This copy\'s seller key doesn\'t match. Ask the owner to turn selling off and back on for it.' };
     }
     delete this.db.pending[pc];
     const secret = this.rekey(s);
@@ -536,11 +562,10 @@ class Hub {
     return true;
   }
 
-  setSettings({ price, note, autoFounders } = {}) {
+  setSettings({ price, note } = {}) {
     const st = this.db.settings;
     if (typeof price === 'string') st.price = price.trim().slice(0, 20) || '$20';
     if (typeof note === 'string') st.note = note.slice(0, 600);
-    if (typeof autoFounders === 'boolean') st.autoFounders = autoFounders;
     this.save();
     return { ...st };
   }
@@ -548,6 +573,7 @@ class Hub {
   // Lets a copy that asked (it was set up before paid copies, but too late or by hand) sell.
   allowPending(pc) {
     if (!this.db.pending[pc]) return false;
+    delete this.db.dismissed[pc];
     let sl = Object.values(this.db.sellers).find(x => x.pc === pc && x.kind === 'founder');
     if (!sl) sl = this.newSeller('founder', pc);
     const c = this.db.copies[pc];
@@ -556,7 +582,7 @@ class Hub {
     this.save();
     return true;
   }
-  dismissPending(pc) { delete this.db.pending[pc]; this.save(); return true; }
+  dismissPending(pc) { if (this.db.pending[pc]) this.db.dismissed[pc] = Date.now(); delete this.db.pending[pc]; this.save(); return true; }
 }
 
 // ---------------------------------------------------------------- this copy's license
@@ -769,7 +795,7 @@ class License extends EventEmitter {
     if (this.kind !== 'founder' || this.registering) return;
     this.registering = true;
     try {
-      const r = await this.call('founder', { pc: this.pc, since: this.state.founder.since, ...this.about() });
+      const r = await this.call('founder', { pc: this.pc, since: this.state.founder.since, secret: this.state.secret, license: this.state.license, ...this.about() });
       if (r.ok && r.license) this.accept(r);
       else { this.sellerStatus = r.blocked ? 'blocked' : 'pending'; this.sellerError = r.error || ''; this.emit('change'); }
     } catch (e) {

@@ -22,6 +22,14 @@ const viaHub = (hub, ip = '203.0.113.9') => async (url, opts) => {
   return { status: 200, text: async () => JSON.stringify(r) };
 };
 const offline = async () => { throw new Error('offline'); };
+// An early copy the owner has allowed to sell (nobody can prove they're early, so the owner decides).
+async function allowedFounder(hub, pc) {
+  const f = copy({ hub, pc, cutoff: FUTURE });
+  await f.registerFounder();   // asks; waits for the owner
+  assert.ok(hub.allowPending(pc), 'the owner sees it waiting');
+  await f.registerFounder();   // allowed: it gets its seller license
+  return f;
+}
 function copy({ hub, pc = pcA, cutoff = PAST, dir = tmp(), fetchImpl } = {}) {
   const l = new License({ dir, publicKey: PUB, cutoff, pc, fetchImpl: fetchImpl || (hub ? viaHub(hub) : offline), hubUrl: 'http://hub.test' });
   l.load();
@@ -95,12 +103,16 @@ test('cancelled codes stop working; wrong guesses are slowed down', async () => 
   assert.strictEqual((await copy({ hub, pc: pcC }).activate(good)).ok, true, 'other addresses are not affected');
 });
 
-test('existing copies are founders: free, and they become sellers through the hub', async () => {
+test('existing copies are founders: free, and they sell once the owner allows them', async () => {
   const hub = newHub();
   const f = copy({ hub, pc: pcA, cutoff: FUTURE });
   assert.strictEqual(f.kind, 'founder');
   assert.strictEqual(f.activated, true);
   assert.strictEqual(f.canSell, true);
+  const waiting = await f.seller('make', { count: 2 });
+  assert.strictEqual(waiting.ok, false, 'not before the owner allows it');
+  assert.strictEqual(f.kind, 'founder', 'still free to use meanwhile');
+  assert.strictEqual(hub.allowPending(pcA), true);
   const made = await f.seller('make', { count: 2 });
   assert.strictEqual(made.ok, true, made.error);
   assert.strictEqual(f.kind, 'seller');
@@ -124,9 +136,9 @@ test('a copy set up after the cut-off is not a founder', () => {
   assert.strictEqual(copy({ cutoff: PAST }).kind, 'none');
 });
 
-test('founders wait for the owner when automatic approval is off', async () => {
+test('founders always wait for the owner, even with the old automatic setting saved', async () => {
   const hub = newHub();
-  hub.setSettings({ autoFounders: false });
+  hub.setSettings({ autoFounders: true }); // ignored since 1.10.3
   const f = copy({ hub, pc: pcA, cutoff: FUTURE });
   const r = await f.seller('make');
   assert.strictEqual(r.ok, false);
@@ -156,7 +168,7 @@ test('seller codes from the owner make seller copies', async () => {
 
 test('turning a seller off stops their codes; sellers can\'t act for others', async () => {
   const hub = newHub();
-  const s = copy({ hub, pc: pcA, cutoff: FUTURE });
+  const s = await allowedFounder(hub, pcA);
   const { made } = await s.seller('make', { count: 2 });
   assert.strictEqual((await copy({ hub, pc: pcB }).activate(made[0])).ok, true);
   hub.setSeller(s.info.sid, { blocked: true });
@@ -173,7 +185,7 @@ test('turning a seller off stops their codes; sellers can\'t act for others', as
 
 test('sellers have a limit on unsold codes', async () => {
   const hub = newHub();
-  const s = copy({ hub, pc: pcA, cutoff: FUTURE });
+  const s = await allowedFounder(hub, pcA);
   for (let i = 0; i < 3; i++) assert.strictEqual((await s.seller('make', { count: 10 })).ok, true);
   const r = await s.seller('make', { count: 1 });
   assert.strictEqual(r.ok, false);
@@ -204,8 +216,8 @@ test('no hub reachable: activation says so and nothing changes', async () => {
 
 test('no code: ask with a name; a seller unlocks it as paid or free, and the copy activates by itself', async () => {
   const hub = newHub();
-  const seller = copy({ hub, pc: pcA, cutoff: FUTURE });
-  await seller.seller('info'); // becomes a seller
+  const seller = await allowedFounder(hub, pcA);
+  await seller.seller('info');
   const asker = copy({ hub, pc: pcB });
   assert.strictEqual((await asker.requestAccess({ name: '   ' })).ok, false, 'a name is needed');
   const sent = await asker.requestAccess({ name: 'Jake', message: 'Alex sent me' });
@@ -322,8 +334,7 @@ test('copies: an unlocked request and a founder are listed too; old records are 
   assert.strictEqual(c.via, 'request');
   assert.strictEqual(c.name, 'Riley');
   assert.strictEqual(c.reason, 'free');
-  const f = copy({ hub, pc: pcA, cutoff: FUTURE });
-  await f.registerFounder();
+  await allowedFounder(hub, pcA);
   assert.strictEqual(find(hub, pcA).via, 'founder');
   assert.strictEqual(find(hub, pcA).kind, 'seller');
   // A hub from before the list existed: its codes, requests and sellers become copies.
@@ -393,8 +404,7 @@ test('copies: the owner makes a paid copy a seller, and takes it back', async ()
   assert.strictEqual(a.activated, true);
   assert.strictEqual(a.canSell, false);
   // A founder whose selling was taken away stays free but can't sell again by itself.
-  const f = copy({ hub, pc: pcC, cutoff: FUTURE });
-  await f.registerFounder();
+  const f = await allowedFounder(hub, pcC);
   assert.strictEqual(f.kind, 'seller');
   hub.setCopy(pcC, { kind: 'user' });
   await f.checkIn();
@@ -424,4 +434,68 @@ test('copies: a hub without check-ins, or no hub at all, changes nothing', async
   await d.checkIn();
   assert.strictEqual(d.kind, 'user');
   assert.ok(find(fresh, pcA), 'and listed');
+});
+
+// ---------------------------------------------------------------- the founder loophole (1.10.3)
+const pcD = 'd'.repeat(24), pcE = 'e'.repeat(24);
+
+test('loophole: anyone claiming to be an early copy waits for the owner and gets nothing to sell with', () => {
+  const hub = newHub();
+  const r = hub.handle('founder', { pc: pcB, since: 1, pcName: 'NOT-REALLY-EARLY', os: 'Windows 11', version: '1.10.2' }, '192.0.2.50');
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.pending, true);
+  assert.strictEqual(r.license, undefined);
+  assert.strictEqual(r.secret, undefined);
+  assert.strictEqual(hub.overview().sellers.length, 0, 'no seller made');
+  const waiting = hub.overview().pending;
+  assert.strictEqual(waiting.length, 1);
+  assert.strictEqual(waiting[0].pcName, 'NOT-REALLY-EARLY', 'the owner sees which PC asked');
+  // Asking again doesn't change anything either.
+  assert.strictEqual(hub.handle('founder', { pc: pcB, since: 1 }, '192.0.2.50').ok, false);
+  assert.strictEqual(hub.overview().pending.length, 1);
+});
+
+test('loophole: an allowed early copy can\'t be taken over by someone who knows its PC id', async () => {
+  const hub = newHub();
+  const f = await allowedFounder(hub, pcA);
+  assert.strictEqual(f.kind, 'seller');
+  const stolen = hub.handle('founder', { pc: pcA, since: 1 }, '198.51.100.7');
+  assert.strictEqual(stolen.ok, false, 'no key, no seller license');
+  assert.strictEqual(stolen.secret, undefined);
+  const wrongKey = hub.handle('founder', { pc: pcA, since: 1, secret: 'guess' }, '198.51.100.7');
+  assert.strictEqual(wrongKey.ok, false);
+  assert.strictEqual((await f.seller('make')).ok, true, 'the real copy still sells');
+  // The real copy can ask again with its key (e.g. after losing its seller license).
+  assert.strictEqual(hub.handle('founder', { pc: pcA, since: 1, secret: f.state.secret }, '192.0.2.1').ok, true);
+});
+
+test('loophole: check-ins only hand seller keys to a copy that holds a license for its PC', async () => {
+  const hub = newHub();
+  const [code] = hub.act('hub', 'make').made;
+  const a = copy({ hub, pc: pcA });
+  await a.activate(code);
+  hub.setCopy(pcA, { kind: 'seller' });
+  const fake = hub.handle('check', { pc: pcA }, '198.51.100.7');
+  assert.strictEqual(fake.status, 'active');
+  assert.strictEqual(fake.secret, undefined, 'no seller key without a license');
+  assert.ok(!fake.license || !/"kind":"seller"/.test(Buffer.from(String(fake.license).split('.')[0], 'base64url').toString()), 'no seller license either');
+  await a.checkIn();
+  assert.strictEqual(a.kind, 'seller', 'the real copy becomes a seller');
+  assert.strictEqual((await a.seller('make')).ok, true);
+});
+
+test('loophole: dismissed early copies stop asking; claims are limited per network', () => {
+  const hub = newHub();
+  hub.handle('founder', { pc: pcB, since: 1 }, '192.0.2.60');
+  assert.strictEqual(hub.dismissPending(pcB), true);
+  const again = hub.handle('founder', { pc: pcB, since: 1 }, '192.0.2.60');
+  assert.strictEqual(again.ok, false);
+  assert.strictEqual(again.blocked, true);
+  assert.strictEqual(hub.overview().pending.length, 0, 'not back in the list');
+  // Five new claims an hour from one network, then no more.
+  const ip = '192.0.2.70';
+  for (const pc of [pcA, pcC, pcD, pcE, 'f'.repeat(24)]) assert.strictEqual(hub.handle('founder', { pc, since: 1 }, ip).pending, true);
+  const sixth = hub.handle('founder', { pc: '1'.repeat(24), since: 1 }, ip);
+  assert.match(sixth.error, /Too many requests/);
+  assert.strictEqual(hub.overview().pending.length, 5);
 });

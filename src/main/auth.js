@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const net = require('net');
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -49,6 +50,23 @@ function verifyTotp(secret, code, now = Date.now()) {
 }
 
 const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
+
+// One entry of the allowed-address list: a whole address matches only itself; "192.168.1." or
+// "fd7a:115c:" (ending in a dot or colon) and partial addresses like "192.168.1" match whole parts
+// only; "192.168.1.0/24" is a range.
+function ipMatches(ip, entry) {
+  const cidr = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(entry);
+  if (cidr) {
+    const bits = Number(cidr[2]);
+    if (!net.isIPv4(ip) || !net.isIPv4(cidr[1]) || bits > 32) return false;
+    const toInt = a => a.split('.').reduce((v, x) => v * 256 + Number(x), 0);
+    const size = 2 ** (32 - bits);
+    return Math.floor(toInt(ip) / size) === Math.floor(toInt(cidr[1]) / size);
+  }
+  if (net.isIP(entry)) return ip === entry;
+  if (/[.:]$/.test(entry)) return ip.startsWith(entry);
+  return ip.startsWith(entry + (entry.includes(':') ? ':' : '.'));
+}
 
 class Auth {
   constructor(dir, getConfig) {
@@ -124,9 +142,9 @@ class Auth {
   ipAllowed(ip) {
     const list = String(this.getConfig('security.allowedIps') || '').split(',').map(s => s.trim()).filter(Boolean);
     if (!list.length) return true;
-    const plain = ip.replace(/^::ffff:/, '');
+    const plain = String(ip || '').replace(/^::ffff:/, '').toLowerCase();
     if (plain === '127.0.0.1' || plain === '::1') return true;
-    return list.some(prefix => plain.startsWith(prefix));
+    return list.some(entry => ipMatches(plain, entry.toLowerCase()));
   }
 
   // Returns { ok, token, error, needTotp, lockedSeconds }.
@@ -208,4 +226,4 @@ class Auth {
   onRecord(fn) { this.listeners.add(fn); }
 }
 
-module.exports = { Auth, verifyTotp, totpAt, base32Encode, base32Decode };
+module.exports = { Auth, verifyTotp, totpAt, base32Encode, base32Decode, ipMatches };

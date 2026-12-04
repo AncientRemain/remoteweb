@@ -20,6 +20,7 @@
     qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
     external: '<path d="M14 4h6v6M10 14L20 4M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
     play: '<path d="M7 5l12 7-12 7z"/>',
+    power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/>',
     stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
     phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
     monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -50,7 +51,7 @@
   // id, name, icon, sidebar group
   const PAGES = [
     ['home', 'Home', 'home', 'Overview'], ['seller', 'Seller', 'tag', 'Overview'], ['guide', 'Setup guide', 'book', 'Overview'],
-    ['remote', 'Remote access', 'globe', 'Connect'], ['security', 'Security & privacy', 'shield', 'Connect'],
+    ['remote', 'Remote access', 'globe', 'Connect'], ['security', 'Security & privacy', 'shield', 'Connect'], ['power', 'Power & sign-in', 'power', 'Connect'],
     ['quality', 'Stream quality', 'gauge', 'Stream'], ['controllers', 'Controllers', 'gamepad', 'Stream'], ['browser', 'Browser controls', 'laptop', 'Stream'],
     ['appearance', 'Appearance', 'palette', 'App'], ['app', 'App & updates', 'cog', 'App'],
   ];
@@ -186,11 +187,12 @@
     if (page === 'remote') swap('#embed-box', embedHtml());
     if (page === 'home') {
       const live = $('#live'); if (live) live.innerHTML = liveHtml();
-      const st = $('#status'); if (st) st.innerHTML = statusHtml();
+      swap('#hero', heroHtml());
       const addr = $('#addr-list'); if (addr) { const html = addrHtml(); if (addr.dataset.sig !== html) { addr.innerHTML = html; addr.dataset.sig = html; } }
       drawSparks();
     }
     if (page === 'remote') { const t = $('#tunnel-box'); if (t) t.innerHTML = tunnelHtml(); }
+    if (page === 'power') loadPower(false); // picks up changes made in Windows' own windows
   }
 
   // ------------------------------------------------------------ generic setting rows
@@ -293,33 +295,6 @@
   });
 
   // ------------------------------------------------------------ Home
-  function statusHtml() {
-    const clients = STATUS.clients;
-    let dot, title, text, actions = '';
-    if (!ST.auth.passwordSet) {
-      dot = 'warn'; title = 'Set a password to start'; text = 'Nobody can connect until this PC has a password.';
-      actions = '<button class="btn primary" data-action="wizard">Set up</button>';
-    } else if (STATUS.server.error) {
-      dot = 'bad'; title = 'The web server isn\'t running'; text = esc(STATUS.server.error);
-    } else if (clients.length) {
-      const c = clients[0];
-      dot = 'live';
-      title = `Streaming to ${esc(c.device)}${clients.length > 1 ? ` and ${clients.length - 1} more` : ''}`;
-      text = `Connected for ${since(c.connectedAt)} from ${esc(c.ip)}${c.tunnel ? ', through the tunnel' : ''}.`;
-      if (clients.length > 1) actions = '<button class="btn danger" data-action="kick-all">Disconnect all</button>';
-    } else {
-      const remote = STATUS.urls.find(u => u.kind === 'remote');
-      const t = STATUS.tunnel;
-      dot = 'good'; title = 'Ready';
-      text = remote ? 'Reachable on your home network and from anywhere.' : 'Reachable on your home network. Turn on remote access to connect from anywhere else.';
-      actions = `<button class="btn" data-action="open-local">${icon('external')}Open in browser</button>`
-        + (remote ? `<button class="btn primary" data-action="qr" data-url="${esc(remote.url)}">${icon('qr')}QR code for phone</button>`
-          : ST.config.network.tunnel !== 'none' && t.state !== 'starting' && t.state !== 'downloading' ? '<button class="btn primary" data-action="tunnel-start">Turn on remote access</button>'
-            : '<button class="btn primary" data-page-go="remote">Remote access</button>');
-    }
-    return `<span class="dot ${dot}"></span><div><h2>${title}</h2><p>${text}</p></div><div class="actions">${actions}</div>`;
-  }
-
   const KIND = { local: 'This PC', lan: 'Home network', tailscale: 'Tailscale', remote: 'Anywhere' };
   function addrHtml() {
     return STATUS.urls.map(u => {
@@ -444,11 +419,101 @@
   }
 
   function pageHome() {
-    return `<div class="page-head"><div><h1>Home</h1><p>This PC's status and the links that reach it.</p></div></div>
+    return `<div class="page-head"><div><h1>Home</h1><p>Turn streaming on or off. Everything else is in the menu.</p></div></div>
       <div id="alerts">${alertsHtml()}</div>
-      <div class="card status" id="status" style="margin-bottom:28px">${statusHtml()}</div>
-      ${section('Links', 'Open one in any browser, or scan its QR code with your phone.', `<div class="card rows" id="addr-list">${addrHtml()}</div>`, `<button class="btn ghost small" data-page-go="remote">Remote access settings</button>`)}
-      ${section('Live session', '', `<div id="live">${liveHtml()}</div>`)}`;
+      <div id="hero">${heroHtml()}</div>
+      ${section('Live session', '', `<div id="live">${liveHtml()}</div>`)}
+      ${section('Links', 'Open one in any browser, or scan its QR code with your phone.', `<div class="card rows" id="addr-list">${addrHtml()}</div>`, `<button class="btn ghost small" data-page-go="remote">Remote access settings</button>`)}`;
+  }
+
+  // The main switch. Off: nobody can connect and anyone streaming is disconnected.
+  function heroHtml() {
+    if (!ST.auth.passwordSet) {
+      return `<div class="card hero"><div class="hero-state"><span class="dot warn"></span><div><h2>Set a password to start</h2><p>Nobody can connect until this PC has a password.</p></div></div>
+        <div class="hero-main"><button class="btn big primary" data-action="wizard">Set up</button></div></div>`;
+    }
+    const on = !(ST.config.app && ST.config.app.streaming === false);
+    const clients = STATUS.clients;
+    const remote = STATUS.urls.find(u => u.kind === 'remote');
+    const host = u => { try { return new URL(u).host; } catch { return u; } };
+    let dot, title, text;
+    if (!on) {
+      dot = ''; title = 'Streaming is off';
+      text = 'Nobody can connect to this PC. Turn it on to stream to your phone, laptop or another PC.';
+    } else if (STATUS.server.error) {
+      dot = 'bad'; title = 'Streaming is on, but the web server isn\'t running'; text = esc(STATUS.server.error);
+    } else if (clients.length) {
+      const c = clients[0];
+      dot = 'live';
+      title = `Streaming to ${esc(c.device)}${clients.length > 1 ? ` and ${clients.length - 1} more` : ''}`;
+      text = `Connected for ${since(c.connectedAt)}${c.tunnel ? ', from outside your home network' : ', on your home network'}.`;
+    } else {
+      dot = 'good'; title = 'Streaming is on';
+      text = remote ? `Ready. Connect from anywhere at <b>${esc(host(remote.url))}</b>, or on your home network.`
+        : 'Ready on your home network. Remote access is off, so it can\'t be reached from anywhere else.';
+    }
+    const main = on
+      ? `<button class="btn big" data-action="streaming" data-on="0">${icon('stop')}Turn off streaming</button>`
+      : `<button class="btn big primary" data-action="streaming" data-on="1">${icon('play')}Turn on streaming</button>`;
+    let extra = '';
+    if (on && !STATUS.server.error) {
+      if (remote) extra += `<button class="btn" data-action="qr" data-url="${esc(remote.url)}">${icon('qr')}QR code for phone</button><button class="btn" data-action="copy" data-url="${esc(remote.url)}">${icon('copy')}Copy link</button>`;
+      else if (ST.config.network.tunnel !== 'none') extra += '<button class="btn" data-action="tunnel-start">Turn on remote access</button>';
+      extra += `<button class="btn" data-action="open-local">${icon('external')}Open on this PC</button>`;
+      if (clients.length) extra += '<button class="btn danger" data-action="kick-all">Disconnect all</button>';
+    }
+    return `<div class="card hero ${on ? 'on' : 'off'}"><div class="hero-state"><span class="dot ${dot}"></span><div><h2>${title}</h2><p>${text}</p></div></div>
+      <div class="hero-main">${main}</div>${extra ? `<div class="hero-extra">${extra}</div>` : ''}</div>`;
+  }
+
+  // ------------------------------------------------------------ Power & sign-in
+  // Restarting this PC or putting it to sleep from the stream page only gets you back in if Windows
+  // signs in by itself, doesn't ask for sign-in after waking, and may wake itself (wake timers).
+  let POWER = null, powerAt = 0, powerLoading = false;
+  async function loadPower(force) {
+    if (powerLoading || (!force && Date.now() - powerAt < 4000)) return;
+    powerLoading = true;
+    try { POWER = await beam.powerSettings(); } catch { /* keep the last */ } finally { powerLoading = false; powerAt = Date.now(); }
+    const box = $('#power-box');
+    if (box && page === 'power') { const html = powerBoxHtml(); if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; } }
+  }
+
+  function powerBoxHtml() {
+    const p = POWER || ST.power || {};
+    if (p.supported === false) return note('info', 'These settings are for Windows.');
+    const ready = p.autoSignIn && !p.signInOnWake && p.wakeTimers;
+    const row = (ok, title, text, action) => `<div class="statusline"><span class="dot ${ok ? 'good' : 'warn'}"></span><div class="pw-text"><span class="label">${title}</span><span class="msg">${text}</span></div>${action}</div>`;
+    const rows = [
+      row(p.autoSignIn, 'Sign in by itself after a restart',
+        p.autoSignIn ? 'After a restart, Windows signs in and Beam Remote starts on its own.' : 'After a restart, the PC waits at the sign-in screen until someone signs in.',
+        `<button class="btn small" data-action="auto-signin">${p.autoSignIn ? 'Change' : 'Turn on'}</button>`),
+      row(!p.signInOnWake, 'Skip sign-in after waking from sleep',
+        p.signInOnWake ? 'Windows asks for your PIN or password after waking, and Beam Remote can\'t get past that screen.' : 'The PC goes straight back to the desktop after waking.',
+        p.signInOnWakeLocked ? '<span class="muted">Set by a policy</span>' : `<button class="btn small" data-action="power-set" data-what="signInOnWake" data-value="${p.signInOnWake ? 0 : 1}">${p.signInOnWake ? 'Stop asking' : 'Ask again'}</button>`),
+      row(p.wakeTimers, 'Let the PC wake itself up',
+        p.wakeTimers ? 'Windows can wake this PC at a set time (wake timers are on).' : 'Wake timers are off, so a timed sleep couldn\'t wake up by itself.',
+        `<button class="btn small" data-action="power-set" data-what="wakeTimers" data-value="${p.wakeTimers ? 0 : 1}">${p.wakeTimers ? 'Turn off' : 'Turn on'}</button>`),
+      row(p.hibernate, 'Hibernate',
+        p.hibernate ? 'Available: "Sleep until…" can hibernate (uses no power) instead of sleeping.' : 'Not available on this PC, so "Sleep until…" uses sleep.', ''),
+    ];
+    const both = p.signInOnWake || !p.wakeTimers
+      ? '<div class="row" style="margin-top:12px"><button class="btn primary" data-action="power-set" data-what="remoteReady" data-value="1">Set both for remote use</button></div>' : '';
+    const how = p.autoSignIn ? '' : `<div style="margin-top:12px">${note('info', 'Automatic sign-in is changed in Windows\' own window, so your password is only ever typed into Windows. Untick <b>Users must enter a user name and password to use this computer</b>, press OK and enter your Windows password. If that box isn\'t there, first turn off <b>For improved security, only allow Windows Hello sign-in</b> in Settings, Accounts, Sign-in options. Anyone at the PC can then use it without a password.')}</div>`;
+    return section('Windows settings', ready ? 'This PC is ready: restarts and timed sleeps from the stream page come back by themselves.' : 'Each change asks for Windows\' permission first.',
+      `<div class="card rows power-rows">${rows.join('')}</div>${both}${how}`);
+  }
+
+  function pagePower() {
+    if (!POWER) POWER = ST.power || null;
+    loadPower(true);
+    return `<div class="page-head"><div><h1>Power & sign-in</h1><p>Restart this PC or put it to sleep from the stream page, and get back in without anyone at the PC.</p></div></div>
+      <div id="power-box">${powerBoxHtml()}</div>
+      ${section('From the stream page', '', fields(['security.allowRestart']))}
+      ${section('How it works', '', `<div class="card pad"><ol class="steps">
+        <li><b>Restart this PC</b><p>In the stream page's power menu. The PC restarts, signs in, Beam Remote opens and turns remote access back on, and the page reconnects by itself, usually within 1 to 3 minutes.</p></li>
+        <li><b>Sleep until…</b><p>Pick a time or how long. The PC sleeps (or hibernates, using no power) and wakes itself at that time. Beam Remote keeps the screen on for 10 minutes after waking, so you can connect.</p></li>
+        <li><b>Can't be timed: a full shutdown</b><p>Windows can't switch a PC that is completely off back on. Use "Sleep until…" with hibernate for that.</p></li>
+      </ol></div>`)}`;
   }
 
   // ------------------------------------------------------------ Remote access
@@ -887,15 +952,15 @@
 
   function sellersHtml(H) {
     const pending = H.pending.map(p => `<div>
-        <span class="name"><span class="faint">Waiting</span></span>
-        <span class="what">A copy set up ${p.since ? day(p.since) : 'at an unknown time'} asked to sell on ${day(p.at)}</span>
+        <span class="name"><span class="faint">Waiting for you</span></span>
+        <span class="what">${p.pcName ? `<b>${esc(p.pcName)}</b> · ` : ''}says it had Beam Remote since ${p.since ? day(p.since) : 'an unknown date'}${p.early === false ? ' (after paid copies started)' : ''} · asked ${day(p.at)}</span>
         <span class="acts"><button class="btn small primary" data-action="hub-pending" data-pc="${esc(p.pc)}" data-allow="1">Allow</button><button class="btn small ghost" data-action="hub-pending" data-pc="${esc(p.pc)}" data-allow="0">Dismiss</button></span></div>`).join('');
     const rows = H.sellers.map(s => `<div class="${s.blocked ? 'off' : ''}">
         <span class="name"><input class="input" data-hub-label="${esc(s.sid)}" value="${esc(s.label)}" placeholder="${esc(s.sid)}" maxlength="40" aria-label="Name for ${esc(s.sid)}"></span>
         <span class="what">${s.kind === 'founder' ? 'Had it before it was paid for' : 'Seller code'} · since ${day(s.at)}${s.blocked ? ' · <b class="bad">turned off</b>' : ''}</span>
         <span class="nums">${s.sold + s.paid} sold · ${s.free} free · ${Math.max(0, s.made - s.sold)} ready</span>
         <span class="acts"><button class="btn small ${s.blocked ? '' : 'danger'}" data-action="hub-seller" data-sid="${esc(s.sid)}" data-blocked="${s.blocked ? '0' : '1'}">${s.blocked ? 'Turn back on' : 'Turn off'}</button></span></div>`).join('');
-    if (!pending && !rows) return '<div class="card empty">No sellers yet. Copies that had Beam Remote before it was paid for show up here once they update, and so does anyone you give a seller code.</div>';
+    if (!pending && !rows) return '<div class="card empty">No sellers yet. Copies that had Beam Remote before it was paid for ask here once they update, and you allow each one. Anyone you give a seller code can sell right away.</div>';
     return `<div class="card rows sellers">${pending}${rows}</div>`;
   }
 
@@ -951,11 +1016,10 @@
         <div class="stat"><span class="l">Copies with access</span><span class="v">${H.totals.copies}</span></div>
         <div class="stat"><span class="l">Waiting for you</span><span class="v">${H.totals.waiting}</span></div></div></div>`)}
       ${section('Copies', `Every PC that activated Beam Remote: ${H.totals.copies} with access. Names you type are only for you. Changes reach a copy the next time it checks in, within 15 minutes while it's on and online. PC names show once a copy runs 1.10.2 or newer.`, copiesHtml(H))}
-      ${section('Sellers', 'Everyone who can make codes. The names are only for you; sellers never see them.', sellersHtml(H))}
+      ${section('Sellers', 'Everyone who can make codes. Copies that say they had Beam Remote before it was paid for wait here until you allow them (anyone could claim that). The names are only for you; sellers never see them.', sellersHtml(H))}
       ${section('Seller settings', '', `<div class="card">
         <div class="field"><div class="lab"><b>Price</b><p>Shown to every seller.</p></div><div class="ctl"><input class="input" data-hub="price" value="${esc(H.settings.price)}" maxlength="20"></div></div>
         <div class="field wide"><div class="lab"><b>Message for sellers</b><p>Shown at the top of every seller's tab. Leave it empty for none.</p></div><div class="ctl"><textarea class="plain" data-hub="note" rows="3" maxlength="600" placeholder="e.g. Keep $5 of every sale.">${esc(H.settings.note)}</textarea></div></div>
-        <div class="field"><div class="lab"><b>Let earlier copies sell by themselves</b><p>Copies set up before paid copies existed become sellers as soon as they update. Turn this off to approve each one here instead.</p></div><div class="ctl"><input type="checkbox" class="switch" data-hub="autoFounders" ${H.settings.autoFounders ? 'checked' : ''}></div></div>
       </div>`)}
       ${section('Signing key', '', `<div class="card pad">${note('warn', '<b>license-hub-key.pem</b> in the settings folder is what makes codes work. Keep a copy somewhere safe (there is one in <code>ok\\beam-remote-private</code>) and never share it: anyone who has it could make codes.')}
         <div class="row" style="margin-top:12px"><button class="btn" data-action="open-path" data-which="folder">${icon('folder')}Open settings folder</button></div></div>`)}` : '';
@@ -1138,7 +1202,7 @@
       ${L.kind !== 'hub' && L.activated ? '<p class="act-note">This copy checks in with the activation server now and then, sending this PC\'s name, Windows version and app version.</p>' : ''}</div>`;
   }
 
-  const PAGE_FNS = () => ({ home: pageHome, seller: pageSeller, remote: pageRemote, quality: pageQuality, security: pageSecurity, controllers: pageControllers, browser: pageBrowser, appearance: pageAppearance, app: pageApp, guide: pageGuide });
+  const PAGE_FNS = () => ({ home: pageHome, seller: pageSeller, power: pagePower, remote: pageRemote, quality: pageQuality, security: pageSecurity, controllers: pageControllers, browser: pageBrowser, appearance: pageAppearance, app: pageApp, guide: pageGuide });
 
   // ------------------------------------------------------------ search
   // Finds any setting, section, button or help topic on every page. Matches open their page
@@ -1444,6 +1508,28 @@
       case 'kick': beam.kick(b.dataset.id); break;
       case 'kick-all': for (const c of STATUS.clients) beam.kick(c.id); break;
       case 'tunnel-start': beam.tunnelStart(); break;
+      case 'streaming': {
+        const on = b.dataset.on === '1';
+        ST.config.app = { ...(ST.config.app || {}), streaming: on };
+        render();
+        await beam.setStreaming(on);
+        toast(on ? 'Streaming is on' : 'Streaming is off. Anyone connected was disconnected.', 'ok');
+        break;
+      }
+      case 'power-set': {
+        b.disabled = true;
+        const r = await beam.powerSet(b.dataset.what, b.dataset.value === '1');
+        if (r && r.power) { POWER = r.power; powerAt = Date.now(); }
+        const res = r && r.result;
+        toast(res === 'ok' ? 'Windows setting changed' : res === 'cancelled' ? 'Windows wasn\'t given permission, so nothing changed.' : res === 'dry-run' ? 'Test copy: nothing was changed in Windows.' : 'Windows couldn\'t change that setting.', res === 'ok' ? 'ok' : 'error');
+        render();
+        break;
+      }
+      case 'auto-signin': {
+        const r = await beam.openAutoSignIn();
+        toast(r === 'dry-run' ? 'Test copy: Windows\' window wasn\'t opened.' : 'Windows asks for permission, then opens its sign-in window. This page updates when you\'re done.');
+        break;
+      }
       case 'domain-setup': case 'domain-overwrite': case 'domain-relogin': {
         const host = ($('#domain-host') || {}).value || (ST.domain && ST.domain.hostname) || '';
         domainStep = { step: 'tool', message: 'Starting…' };

@@ -303,7 +303,8 @@
     if (S.intentional || S.kicked) { teardownMedia(); return; }
     // Keep the picture going while the socket comes back: WebRTC has its own path for picture,
     // sound and input, and a WebSocket stream only needs a fresh keyframe afterwards.
-    const keep = !!S.resume && S.gotFrame && (S.transport === 'websocket' || (S.pc && S.pc.connectionState === 'connected'));
+    // (Not when the PC is restarting: that takes minutes, so the page says so instead of freezing.)
+    const keep = !S.restarting && !S.sleepUntil && !S.streamingOff && !!S.resume && S.gotFrame && (S.transport === 'websocket' || (S.pc && S.pc.connectionState === 'connected'));
     if (!keep) teardownMedia();
     if (!opened && e.code !== 4008) {
       const info = await fetchInfo().catch(() => null);
@@ -315,10 +316,12 @@
 
   function scheduleReconnect(quiet) {
     clearTimeout(S.reconnectTimer);
-    const delay = S.updating ? 3000 : [300, 1000, 2000, 4000, 6000, 10000][Math.min(S.reconnectTries, 5)];
+    const delay = S.streamingOff ? 10000
+      : S.sleepUntil && Date.now() < S.sleepUntil - 5000 ? 15000 // asleep: no point asking often until it's due
+      : S.updating || S.restarting || S.sleepUntil ? 3000 : [300, 1000, 2000, 4000, 6000, 10000][Math.min(S.reconnectTries, 5)];
     S.reconnectTries++;
     S.reconnectPending = true;
-    if (quiet && S.gotFrame) netNote(S.updating ? 'Your PC is installing an update…' : 'Reconnecting…');
+    if (quiet && S.gotFrame) netNote(S.restarting ? 'Your PC is restarting…' : S.updating ? 'Your PC is installing an update…' : 'Reconnecting…');
     else showOffline(delay);
     S.reconnectTimer = setTimeout(openSocket, delay);
   }
@@ -327,6 +330,27 @@
     hideNetNote();
     if (S.updating) {
       overlay('Your PC is updating', 'It will be back in a moment. This page reconnects by itself.', true, [['Sign out', signOut]]);
+      return;
+    }
+    if (S.streamingOff) {
+      overlay('Streaming is turned off', `${S.streamingOffText || 'Streaming is turned off on this PC.'} This page connects by itself when it's turned back on.`, true, [['Sign out', signOut]]);
+      return;
+    }
+    if (S.sleepUntil) {
+      const due = Date.now() > S.sleepUntil + 3 * 60000;
+      let text = due ? 'It should be awake by now. This page keeps trying.' : `It wakes up by itself ${whenText(S.sleepUntil)} (in ${inText(S.sleepUntil)}). This page reconnects by itself after that.`;
+      if (S.sleepSignIn) text += ' This PC asks for sign-in after waking, so someone has to sign in before you can use it.';
+      else if (due) text += ' Still not back? It may not have woken up; someone at the PC can press the power button.';
+      overlay(S.sleepMode === 'hibernate' ? 'Your PC is hibernating' : 'Your PC is asleep', text, true, [['Sign out', signOut]]);
+      return;
+    }
+    if (S.restarting) {
+      const min = (Date.now() - S.restarting) / 60000;
+      const away = min < 1 ? 'less than a minute' : `${Math.floor(min)} min`;
+      let text = `It usually takes 1 to 3 minutes. This page reconnects by itself as soon as Beam Remote is back (${away} so far).`;
+      if (!S.restartAuto) text += ' This PC has to be signed in to Windows before Beam Remote can start.';
+      else if (min > 6) text += ' Still not back? It may be installing Windows updates, or waiting at the sign-in screen.';
+      overlay('Your PC is restarting', text, true, [['Sign out', signOut]]);
       return;
     }
     const when = S.reconnectTries > 3 && delay >= 1000 ? ` Trying again in ${Math.round(delay / 1000)} s.` : '';
@@ -355,6 +379,75 @@
   document.addEventListener('visibilitychange', wake);
   addEventListener('online', wake);
   addEventListener('pageshow', e => { if (e.persisted) wake(); });
+
+  // "Sleep until…": the PC sleeps (or hibernates) and wakes itself at the chosen time.
+  const whenText = ms => {
+    const d = new Date(ms), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const days = Math.round((new Date(d.toDateString()) - new Date(new Date().toDateString())) / 86400000);
+    return days === 0 ? `today at ${t}` : days === 1 ? `tomorrow at ${t}` : `${d.toLocaleDateString([], { weekday: 'long' })} at ${t}`;
+  };
+  const inText = ms => {
+    const m = Math.max(0, Math.round((ms - Date.now()) / 60000));
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+  };
+  // The next time the clock shows the picked hour and minute (today, or tomorrow if that's past).
+  function sleepUntilFromInput() {
+    const v = ($('#sleep-time') || {}).value || '';
+    const m = /^(\d{1,2}):(\d{2})/.exec(v);
+    if (!m) return 0;
+    const d = new Date();
+    d.setHours(+m[1], +m[2], 0, 0);
+    if (d.getTime() < Date.now() + 2 * 60000) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+  function setSleepTime(ms) {
+    const d = new Date(Math.ceil(ms / 60000) * 60000), p = n => String(n).padStart(2, '0');
+    const input = $('#sleep-time');
+    if (input) input.value = `${p(d.getHours())}:${p(d.getMinutes())}`;
+    showSleepWhen();
+  }
+  function showSleepWhen() {
+    const out = $('#sleep-when');
+    const until = sleepUntilFromInput();
+    if (out) out.textContent = until ? `Wakes up ${whenText(until)}, in ${inText(until)}.` : '';
+  }
+  function sleepHtml() {
+    const r = S.restart || {};
+    const d = new Date(Date.now() + 60 * 60000), p = n => String(n).padStart(2, '0');
+    const notes = [];
+    if (r.wakeTimers === false) notes.push('Wake timers are off on this PC, so it couldn\'t wake itself. Turn them on in the app on the PC: Power & sign-in.');
+    if (r.signInOnWake) notes.push('This PC asks for sign-in after waking, so you couldn\'t use it remotely until someone signs in. Change it in the app on the PC: Power & sign-in.');
+    return `<h4>Sleep until</h4>
+      <div class="chips sleep-quick">${[[60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']].map(([m, l]) => `<button class="chip-btn" data-sleep-for="${m}">${l}</button>`).join('')}</div>
+      <div class="pop-pad">
+        <label class="sleep-at"><span>Wake up at</span><input type="time" id="sleep-time" value="${p(d.getHours())}:${p(d.getMinutes())}"></label>
+        <p class="pop-note" id="sleep-when">Wakes up ${whenText(d.getTime())}, in 1 h.</p>
+        ${r.hibernate ? '<label class="sleep-hib"><input type="checkbox" id="sleep-hib"> Hibernate instead (uses no power, wakes a little slower)</label>' : ''}
+        ${notes.map(n => `<p class="pop-note warn">${esc(n)}</p>`).join('')}
+        <div class="row end"><button class="btn primary small" data-sleep="go" ${r.wakeTimers === false ? 'disabled' : ''}>Sleep</button></div>
+      </div>`;
+  }
+  function confirmSleep() {
+    const until = sleepUntilFromInput();
+    if (!until) return;
+    const hibernate = !!($('#sleep-hib') && $('#sleep-hib').checked);
+    let text = `${hibernate ? 'Hibernate' : 'Put'} this PC ${hibernate ? '' : 'to sleep '}until ${whenText(until)}?\n\nOpen apps stay open. It wakes up by itself at that time, and this page reconnects by itself.`;
+    if ((S.restart || {}).signInOnWake) text += '\n\nThis PC asks for sign-in after waking, so you won\'t be able to use it until someone signs in.';
+    if (!confirm(text)) return;
+    closePop();
+    send({ t: 'sleep-pc', until, hibernate });
+  }
+
+  // Restart the PC: it comes back with Beam Remote running and remote access on, and this page
+  // reconnects by itself (see the 'restarting' notice).
+  function confirmRestart() {
+    const r = S.restart || {};
+    let text = 'Restart this PC now?\n\nOpen apps are closed, so unsaved work is lost. Beam Remote opens again after the restart, turns remote access back on, and this page reconnects by itself (usually in 1 to 3 minutes).';
+    if (!r.autoSignIn) text += '\n\nThis PC doesn\'t sign in to Windows by itself: it will wait at the sign-in screen, and you can\'t reconnect until someone signs in. (The app on the PC shows how to turn on automatic sign-in, under Security & privacy.)';
+    if (r.sameAddress === false) text += '\n\nThis page uses a quick tunnel, which gets a new address after a restart.';
+    if (!confirm(text)) return;
+    send({ t: 'restart-pc' });
+  }
 
   function disconnect() {
     S.intentional = true;
@@ -392,6 +485,9 @@
         LOW.on = false; LOW.saved = null;
         S.resume = { id: m.id, key: m.resumeKey };
         S.reconnectTries = 0; S.updating = false;
+        if (S.restarting) { S.restarting = 0; toast('Your PC is back.'); }
+        if (S.sleepUntil) { S.sleepUntil = 0; toast('Your PC is awake.'); }
+        if (S.streamingOff) { S.streamingOff = false; toast('Streaming is back on.'); }
         hideNetNote();
         teardownMedia(); // anything left from a session the PC no longer has
         applyWelcome(m, false);
@@ -414,8 +510,14 @@
         fetchInfo().then(info => { if (info) S.info = info; }).catch(() => {}).finally(() => showLogin(m.message || 'Please sign in again.'));
         break;
       case 'tick': break;
+      case 'streaming-off':
+        S.streamingOff = true; S.streamingOffText = m.message || '';
+        teardownMedia(); hideNetNote(); showOffline();
+        break;
       case 'notice':
         if (m.kind === 'updating') { S.updating = true; if (S.gotFrame) netNote('Your PC is installing an update…'); else showOffline(); }
+        else if (m.kind === 'sleeping') { S.sleepUntil = m.until; S.sleepMode = m.mode; S.sleepSignIn = !!m.signInOnWake; closePop(); if (S.gotFrame) netNote(m.mode === 'hibernate' ? 'Your PC is hibernating…' : 'Your PC is going to sleep…'); else showOffline(); }
+        else if (m.kind === 'restarting') { S.restarting = Date.now(); S.restartAuto = m.autoSignIn !== false; closePop(); if (S.gotFrame) netNote('Your PC is restarting…'); else showOffline(); }
         else if (m.kind === 'waking') { if (!S.gotFrame) overlay('Waking up your PC\'s screen…', m.message || '', true); }
         else if (m.message) toast(m.message);
         break;
@@ -495,6 +597,7 @@
     S.control = m.control !== false;
     if (m.cover) S.cover = m.cover;
     if (m.controllers) S.controllers = m.controllers;
+    if ('restart' in m) S.restart = m.restart || null;
     if (m.update) onUpdateInfo(m.update);
     applyAppearance({ ...m.appearance, appName: m.appName });
     applyClientSettings();
@@ -1715,6 +1818,7 @@
     $('#pop-volume-out').textContent = `${prefs.client.volume}%`;
   });
   $('#pop').addEventListener('change', e => { if (e.target.id === 'pop-volume') { savePrefs(); buildToolbar(); } });
+  $('#pop').addEventListener('input', e => { if (e.target.id === 'sleep-time') showSleepWhen(); });
 
   const fmtBytes = b => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.round(b / 1e6)} MB`);
 
@@ -2130,7 +2234,10 @@
     } else if (kind === 'power') {
       html = `<h4>${esc((S.welcome && S.welcome.appName) || 'Beam Remote')}</h4>
         <button class="menu-item" data-power="disconnect"><span>Disconnect</span><small>PC keeps running</small></button>
-        <button class="menu-item" data-power="signout"><span>Sign out</span><small>Needs the password next time</small></button>`;
+        <button class="menu-item" data-power="signout"><span>Sign out</span><small>Needs the password next time</small></button>
+        ${S.restart && S.restart.allowed && S.control ? '<button class="menu-item" data-power="sleep"><span>Sleep until…</span><small>Wakes up by itself</small></button><button class="menu-item" data-power="restart"><span>Restart this PC</span><small>Comes back by itself</small></button>' : ''}`;
+    } else if (kind === 'sleep') {
+      html = sleepHtml();
     }
     pop.innerHTML = html;
     pop.hidden = false;
@@ -2192,6 +2299,10 @@
       closePop();
     } else if (d.power === 'disconnect') { closePop(); disconnect(); }
     else if (d.power === 'signout') { closePop(); signOut(); }
+    else if (d.power === 'restart') { closePop(); confirmRestart(); }
+    else if (d.power === 'sleep') { closePop(); togglePop('sleep', $('#toolbar [data-act="power"]') || b); }
+    else if (d.sleepFor) { setSleepTime(Date.now() + Number(d.sleepFor) * 60000); }
+    else if (d.sleep === 'go') confirmSleep();
   });
   document.addEventListener('mousedown', e => { if (S.popFor && !e.target.closest('#pop, #toolbar')) closePop(); }, true);
 

@@ -472,3 +472,19 @@ pre.term { margin: 0; background: var(--bg); color: var(--text-2); border: 1px s
 .copy.off .who .input, .copy.off .who .meta { opacity: .6; }
 .copies > .none { justify-content: center; color: var(--text-3); }
 .act-note { margin: 0; padding: 0 14px 12px; font-size: 12px; color: var(--text-3); }
+
+/* Home: the streaming switch */
+.hero { padding: 22px 22px 18px; margin-bottom: 28px; }
+.hero-state { display: flex; gap: 14px; align-items: flex-start; }
+.hero-state .dot { width: 10px; height: 10px; margin-top: 10px; }
+.hero-state h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.hero-state p { margin: 4px 0 0; color: var(--text-2); }
+.hero.off .hero-state h2 { color: var(--text-2); }
+.hero-main { margin-top: 18px; }
+.btn.big { height: 44px; padding: 0 22px; font-size: 15px; }
+.btn.big svg { width: 16px; height: 16px; }
+.hero-extra { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+/* Power & sign-in */
+.power-rows .statusline { align-items: center; }
+.pw-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pw-text .msg { color: var(--text-2); font-size: 12.5px; }

@@ -109,6 +109,18 @@ test('auth: allowed address list', () => {
   assert.ok(!auth.ipAllowed('8.8.8.8'));
 });
 
+test('auth: a whole address in the allowed list matches only itself; ranges work', () => {
+  const { ipMatches } = require('../src/main/auth');
+  assert.ok(ipMatches('10.0.0.1', '10.0.0.1'));
+  assert.ok(!ipMatches('10.0.0.15', '10.0.0.1'), 'no longer a prefix');
+  assert.ok(ipMatches('192.168.1.20', '192.168.1'), 'partial address: whole parts');
+  assert.ok(!ipMatches('192.168.10.2', '192.168.1'));
+  assert.ok(ipMatches('192.168.1.200', '192.168.1.0/24'));
+  assert.ok(!ipMatches('192.168.2.1', '192.168.1.0/24'));
+  assert.ok(ipMatches('100.64.1.2', '100.64.0.0/10'));
+  assert.ok(ipMatches('fd7a:115c:a1e0::1', 'fd7a:115c:'));
+});
+
 test('tunnel: finds the quick-tunnel link in cloudflared output', () => {
   const out = `2026-11-17T10:00:00Z INF Thank you for trying Cloudflare Tunnel. See https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/
 2026-11-17T10:00:01Z INF +--------------------------------------------------------------------------------------------+
@@ -134,6 +146,9 @@ test('server helpers: device names and tunnel-aware addresses', () => {
   assert.deepStrictEqual(viaTunnel, { ip: '203.0.113.9', tunnel: true });
   const spoof = clientIp({ socket: { remoteAddress: '192.168.1.50' }, headers: { 'cf-connecting-ip': '1.1.1.1' } });
   assert.deepStrictEqual(spoof, { ip: '192.168.1.50', tunnel: false });
+  // Another tunnel (ngrok...): the visitor's own X-Forwarded-For entries and CF header are not believed.
+  const viaOther = clientIp({ socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-forwarded-for': '10.0.0.1, 203.0.113.77', 'cf-connecting-ip': '10.0.0.2' } }, { cloudflare: false });
+  assert.deepStrictEqual(viaOther, { ip: '203.0.113.77', tunnel: true });
 });
 
 test('privacy screen settings: normal by default, junk falls back', () => {

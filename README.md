@@ -4,7 +4,7 @@ Stream your whole Windows PC to any web browser (phone, tablet, laptop, another 
 
 ## Install
 
-Run **`Beam-Remote-Setup-1.10.2.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
+Run **`Beam-Remote-Setup-1.10.3.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
 
 Windows may say "Windows protected your PC" because the app isn't code-signed. Click **More info → Run anyway**.
 
@@ -60,7 +60,7 @@ A new copy asks for an activation code the first time it starts. A code works on
 
 No code? **Ask for access** sends a name and an optional message (plus the PC's name and Windows version, shown before sending). Sellers see the request and unlock it as paid or free, or decline it, and the copy activates by itself.
 
-Seller copies have a **Seller** tab (in red) to make codes, see which ones were used and unlock access requests. Every copy that existed before 1.8.0 is a seller copy.
+Seller copies have a **Seller** tab (in red) to make codes, see which ones were used and unlock access requests. Copies that existed before 1.8.0 are free for good and can sell too, once the owner allows them: nobody can prove a copy is that old, so each one waits in the owner's Seller tab (with its PC name) until the owner clicks Allow or Dismiss.
 
 On the owner's PC (the activation server) the Seller tab also lists **every activated copy**: its PC name, Windows and app version, how it got access (which code and who sold it, an unlocked request, or an early copy), when it activated and when it last checked in. For each one the owner can give it a name, **make it a seller** or take selling away, and **remove its access** or give it back. A removed copy locks at its next check-in: anyone streaming is disconnected, remote access turns off, and it can't get back in with a new code or a request. Copies on versions before 1.10.2 show up too, but report their PC name and can be locked only after they update.
 
@@ -78,6 +78,7 @@ Picture and sound are sent as separate streams, so the browser never delays the 
   - clipboard and "type this text"
   - mouse lock for games
   - sound with a volume slider, the stats overlay, full screen, settings and disconnect
+  - power: **Restart this PC** and **Sleep until…** (see "Power and sign-in")
   - capture: screenshot, record a clip, picture-in-picture
 - **Capture** (toolbar → camera button): **Screenshot** (`Ctrl + Alt + Shift + P`) saves the full-resolution picture; **Record a clip** (`Ctrl + Alt + Shift + R`) saves video with sound, up to 10 minutes, as MP4 (WebM where the browser can't make MP4); **Picture-in-picture** keeps the stream playing in a small floating window. Everything is saved to the viewing device's Downloads; the PC doesn't notice.
 - **Pausing**: when the stream's tab is hidden, or nothing has been touched for a while (15 minutes by default; Settings → Display), the PC stops sending the picture and stops encoding it if nobody else is watching. Sound keeps playing; the picture is back at once.
@@ -177,12 +178,26 @@ Measured on an RTX 5070 PC (1080p60, local network, browser on the same PC):
 
 Settings folder: `%APPDATA%\Beam Remote\`.
 
+## Streaming on and off
+
+The app's **Home** page is mainly one switch: **Turn off streaming** / **Turn on streaming** (also in the tray menu). Off disconnects everyone and nobody can sign in; pages that were connected wait and connect again by themselves when it's turned back on. Remote access stops too, except on the PC that runs the activation server.
+
+## Power and sign-in
+
+From the stream page's power menu:
+
+- **Restart this PC**: the PC restarts, Beam Remote opens again on its own (once, even if it doesn't normally start with Windows), turns remote access back on, and the page reconnects by itself.
+- **Sleep until…**: pick a time or 1, 2, 4 or 8 hours. The PC sleeps, or hibernates (no power at all), and wakes itself at that time through a Windows wake-up task. Beam Remote keeps the screen on for 10 minutes after waking so you can connect. A PC that's completely shut down can't be woken by Windows, so there's no timed shutdown.
+
+Both only get you back in if Windows doesn't stop at a sign-in screen. The app's **Power & sign-in** page shows and changes what's needed: signing in by itself after a restart (opens Windows' own window, so the password is only typed into Windows), not asking for sign-in after waking, and wake timers. Changes go through Windows' admin prompt. "Let connected devices restart or sleep this PC" turns the power menu off.
+
 ## Security
 
 - The password is stored as a scrypt hash. Signed-in devices get random session tokens (only their hashes are stored).
 - Wrong passwords lock out that address after 5 tries for 15 minutes (adjustable).
 - Optional two-step sign-in works with any authenticator app.
-- Optional allowed-address list, view-only mode, and a Windows notification on every new sign-in.
+- Optional allowed-address list (whole addresses, prefixes like `192.168.1.` or ranges like `192.168.1.0/24`), view-only mode, and a Windows notification on every new sign-in.
+- Behind a tunnel, the visitor's real address is used for lockouts and the allowed list; a visitor can't fake it by sending forwarding headers.
 - Other websites can't use your signed-in browser to reach the PC: same-site cookies plus an origin check. Embedded pages sign in with their own token instead, and only the sites you list may frame the page.
 - A security log records sign-ins, failures, lockouts and connections.
 
