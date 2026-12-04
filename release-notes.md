@@ -1,13 +1,19 @@
-## Beam Remote 1.10.4
+## Beam Remote 1.11.0
 
-**Fix a stuck PC from anywhere.** When something on the PC freezes (for example a Windows passkey or security prompt that won't take clicks, so the mouse seems dead), the stream page now has fixes that run inside Beam Remote on the PC, so they work even then:
-- **Unfreeze** (Ctrl + Alt + Shift + U): lets go of every stuck key and mouse button, wakes the screen and restarts the picture.
-- **Force-close the app in front** (Ctrl + Alt + Shift + K): closes the frozen app or prompt.
-- **Show the desktop** (Ctrl + Alt + Shift + D): minimizes every window.
-- **Close all apps**: force-closes everything open, after asking first.
+**Make the stream page your own.** Each device can now change how the stream page looks and works, and keep that setup in profiles.
 
-**Set your own shortcuts.** In the stream page's Settings → Controls → "If the PC gets stuck", click an action and press the keys you want. Each device keeps its own. Beam Remote itself and Windows' own programs are never closed.
+**Look** (Settings → Look): 10 themes (Midnight, Forest, Ember, Light and more), or pick your own accent, background, text, icon and cursor colours. You can also set the toolbar's opacity, how rounded the corners are, and how thick the icons are.
 
-**A button for the PC.** The toolbar has a new PC power button (the circular arrow) with the fixes above, Restart the stream, Restart Beam Remote (back in seconds, remote access stays on), Sleep until… and Restart this PC. The red button is back to just Disconnect and Sign out.
+**Your own toolbar** (Settings → Toolbar):
+- Put it on the top, bottom, left or right edge, or hide it. Slide it to either end of the edge, and make it small, normal or large.
+- Choose how quickly it hides, or keep it open.
+- Turn off buttons you don't use and drag them into any order. Settings always stays.
+- Click any button's icon to give it another one (about 80 to pick from) or 1 to 3 letters, like "GTA".
 
-Install: download `Beam-Remote-Setup-1.10.4.exe` below, or let the app update itself.
+**Custom buttons:** add buttons that press keys (like Ctrl + C), type text, open an app on the PC, or do a Beam Remote action. Each one can have its own keyboard shortcut. A button can only open apps the PC's owner adds to the new **Browser controls → Apps for buttons** list in the app.
+
+**Profiles** (Settings → Profiles): each profile keeps its own quality, controls, keybinds, look, toolbar and buttons. Add games to a profile, and it switches on by itself when one of them is in front on the PC. The one from before comes back a few seconds after the game leaves. Share a profile with a friend as a code. Codes never contain passwords.
+
+**On-screen controller layout** (Settings → Controls on touch screens): drag each group of buttons where your thumbs want them, make any group bigger or smaller, and set the controller's size and opacity.
+
+Install: download `Beam-Remote-Setup-1.11.0.exe` below, or let the app update itself.

@@ -34,15 +34,86 @@
     pin: '<path d="M12 17v5"/><path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2v.8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
     gamepad: '<path d="M6 12h4M8 10v4"/><path d="M15 13h.01M18 11h.01"/><path d="M17.3 6H6.7a4 4 0 0 0-4 3.6l-.9 7.1a2.5 2.5 0 0 0 4.6 1.6L7.5 17h9l1.1 1.3a2.5 2.5 0 0 0 4.6-1.6l-.9-7.1a4 4 0 0 0-4-3.6z"/>',
     eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c5 0 9 4.6 10 7-.5 1.2-1.4 2.6-2.7 3.9M6.5 6.5C4.3 7.9 2.7 10 2 12c1 2.4 5 7 10 7 1.6 0 3.1-.4 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+    // For the toolbar editor and custom buttons (Settings, Toolbar).
+    grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+    back: '<path d="M15 18l-6-6 6-6"/>',
+    home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    heart: '<path d="M12 20s-7-4.4-9.2-8.7C1.3 8.2 3 4.5 6.6 4.5c2.1 0 3.4 1.2 5.4 3.2 2-2 3.3-3.2 5.4-3.2 3.6 0 5.3 3.7 3.8 6.8C19 15.6 12 20 12 20z"/>',
+    bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5.5 1-8.5z"/>',
+    music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+    terminal: '<path d="M4 17l6-5-6-5M12 19h8"/>',
+    code: '<path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    wifi: '<path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/>',
+    download: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>',
+    upload: '<path d="M12 21V9M7 14l5-5 5 5"/><path d="M4 3h16"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    users: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 3.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4-6.3"/>',
+    cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/>',
+    refresh: '<path d="M21 12a9 9 0 0 1-15.4 6.4L3 16M3 12a9 9 0 0 1 15.4-6.4L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>',
+    play: '<path d="M7 4l13 8-13 8z"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+    skip: '<path d="M5 4l10 8-10 8zM19 5v14"/>',
+    layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    crosshair: '<circle cx="12" cy="12" r="9"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    cpu: '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    rocket: '<path d="M12 15l-3-3c1-4 4-8 10-9-1 6-5 9-9 10z"/><path d="M9 12l-4 1-2 3 4 1M12 15l-1 4 3 2 1-4"/><circle cx="15" cy="9" r="1.5"/>',
+    car: '<path d="M3 16v-3l2.5-5h13L21 13v3"/><path d="M3 13h18M9 17h6"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
+    tv: '<rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 2l4 3 4-3M7 21h10"/>',
+    phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    check: '<path d="M4 12l5 5L20 6"/>',
+    alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/>',
+    copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+    scissors: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5L20 19M8.5 15.5L20 5"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+    hand: '<path d="M8 13V5a1.5 1.5 0 0 1 3 0v6M11 10V3.5a1.5 1.5 0 0 1 3 0V10M14 10V5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L2.8 15a1.5 1.5 0 0 1 2.3-2L8 15"/>',
+    coffee: '<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3"/>',
+    box: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+    battery: '<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4M10 10v4"/>',
+    dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"/>',
+    sword: '<path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/>',
   };
-  const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+  // An icon by name, or "txt:AB" for up to three letters someone chose instead.
+  const icon = n => (typeof n === 'string' && n.startsWith('txt:')
+    ? `<span class="ic-txt" aria-hidden="true">${esc(n.slice(4, 7))}</span>`
+    : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ICONS.star}</svg>`);
 
   // ------------------------------------------------------------ this browser's own settings
   const PREFS_KEY = 'beam.prefs.v1';
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { prefs = {}; }
   prefs.client = prefs.client || {};
-  const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* private mode */ } };
+  const savePrefs = () => { syncProfile(); try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* private mode */ } };
   const LOCAL_DEFAULTS = { metaAsCtrl: isMac };
   const cfg = k => (k in prefs.client ? prefs.client[k] : (S.client && k in S.client ? S.client[k] : LOCAL_DEFAULTS[k]));
   // Older versions stored a "buffer" choice; it became the latency mode.
@@ -110,6 +181,8 @@
     pressed: new Set(), buttons: new Set(), rel: { x: 0, y: 0 }, wheel: { y: 0, x: 0, pending: false },
     cursor: { x: 0.5, y: 0.5 }, view: { zoom: 1, left: 0, top: 0, W: 0, H: 0 },
     tbHover: false, tbTimer: null, popFor: null, panelTab: 'stream', remoteClipboard: '', composing: false,
+    // Make it yours: the app in front on the PC, apps buttons may open, editors in Settings.
+    front: '', launchApps: [], btnEdit: null, iconPick: null, profRename: null,
   };
 
   // Opt-in hook for testing tools: localStorage 'beam.debug' = '1' exposes the client state.
@@ -470,9 +543,11 @@
     if (!e.code || /^(Control|Shift|Alt|Meta)/.test(e.code)) return false;
     const combo = comboOf(e);
     const hit = Object.entries(hotkeyMap()).find(([, c]) => c && c === combo);
-    if (!hit) return false;
+    if (hit) { e.preventDefault(); if (!e.repeat) runFix(hit[0]); return true; }
+    const btn = buttons().find(b => b.hotkey && b.hotkey === combo);
+    if (!btn) return false;
     e.preventDefault();
-    if (!e.repeat) runFix(hit[0]);
+    if (!e.repeat) runButton(btn.id);
     return true;
   }
   function runFix(id) {
@@ -502,22 +577,43 @@
     let moved = null;
     if (combo) for (const k of Object.keys(map)) if (k !== id && map[k] === combo) { map[k] = ''; moved = k; }
     map[id] = combo;
+    let fromButton = null;
+    if (combo) {
+      const bl = buttons().map(b => ({ ...b }));
+      for (const b of bl) if (b.hotkey === combo) { b.hotkey = ''; fromButton = b.name; }
+      if (fromButton != null) prefs.client.buttons = bl;
+    }
     prefs.client.hotkeys = map; savePrefs();
     S.hkBinding = null; S.hkJustSet = performance.now();
     renderPanel();
     const label = k => (FIXES.find(f => f[0] === k) || [])[1];
     if (moved) toast(`${comboText(combo)} now does "${label(id)}" instead of "${label(moved)}".`);
+    else if (fromButton != null) toast(`${comboText(combo)} now does "${label(id)}". The button "${fromButton}" lost it.`);
   }
+  // Picking keys: a stuck-PC shortcut, or for a custom button its keys ("be-key") or its shortcut ("be-hk").
   addEventListener('keydown', e => {
     if (!S.hkBinding) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    const target = S.hkBinding;
+    const d = S.btnEdit && S.btnEdit.draft;
+    const done = () => { S.hkBinding = null; S.hkJustSet = performance.now(); renderPanel(); };
     if (e.code === 'Escape') { S.hkBinding = null; renderPanel(); return; }
-    if (e.code === 'Backspace' || e.code === 'Delete') { setHotkey(S.hkBinding, ''); return; }
+    if (target === 'be-key') {
+      if (!e.code || /^(Control|Shift|Alt|Meta)/.test(e.code)) return; // wait for the main key
+      if (d) {
+        d.key = e.code;
+        for (const [m, on] of [['Ctrl', e.ctrlKey], ['Alt', e.altKey], ['Shift', e.shiftKey], ['Win', e.metaKey]]) if (on && !d.mods.includes(m)) d.mods.push(m);
+      }
+      done();
+      return;
+    }
+    if (e.code === 'Backspace' || e.code === 'Delete') { if (target === 'be-hk') { if (d) d.hotkey = ''; done(); } else setHotkey(target, ''); return; }
     if (!e.code || /^(Control|Shift|Alt|Meta)/.test(e.code)) return; // wait for the main key
     if (!e.ctrlKey && !e.altKey && !e.metaKey) { toast('Use Ctrl or Alt in a shortcut, so normal typing still reaches the PC.'); return; }
     const combo = comboOf(e);
     if (BUILT_IN.includes(combo)) { toast(`${comboText(combo)} is already one of Beam Remote's own shortcuts.`); return; }
-    setHotkey(S.hkBinding, combo);
+    if (target === 'be-hk') { if (d) d.hotkey = combo; done(); return; }
+    setHotkey(target, combo);
   }, true);
   addEventListener('keyup', e => { if (S.hkBinding || performance.now() - (S.hkJustSet || 0) < 600) e.preventDefault(); }, true);
 
@@ -594,6 +690,8 @@
         break;
       case 'tick': break;
       case 'fix-result': toast(m.message || (m.ok ? 'Done.' : 'That didn\'t work.'), m.ok ? undefined : 'error'); break;
+      case 'launch-result': toast(m.message || (m.ok ? 'Done.' : 'That didn\'t work.'), m.ok ? undefined : 'error'); break;
+      case 'front': onFront(typeof m.exe === 'string' ? m.exe : ''); break;
       case 'streaming-off':
         S.streamingOff = true; S.streamingOffText = m.message || '';
         teardownMedia(); hideNetNote(); showOffline();
@@ -683,12 +781,14 @@
     if (m.cover) S.cover = m.cover;
     if (m.controllers) S.controllers = m.controllers;
     if ('restart' in m) S.restart = m.restart || null;
+    if (Array.isArray(m.launch)) S.launchApps = m.launch;
     if (m.update) onUpdateInfo(m.update);
     applyAppearance({ ...m.appearance, appName: m.appName });
     applyClientSettings();
     buildToolbar();
     if (!$('#panel').hidden) renderPanel();
     if (!update && prefs.quality && Object.keys(prefs.quality).length) send({ t: 'quality', changes: prefs.quality });
+    if (typeof m.front === 'string') onFront(m.front);
   }
 
   // ------------------------------------------------------------ strict networks (school, work)
@@ -1354,14 +1454,10 @@
 
   // ------------------------------------------------------------ settings applied in the browser
   function applyClientSettings() {
+    applyLook();
     const stage = $('#stage');
     stage.classList.toggle('no-smooth', cfg('smoothing') === false);
-    const tb = $('#toolbar');
-    tb.classList.toggle('bottom', cfg('toolbar') === 'bottom');
-    const edge = $('#edge');
-    edge.classList.toggle('bottom', cfg('toolbar') === 'bottom');
-    edge.classList.toggle('touch', isTouch);
-    edge.hidden = cfg('toolbar') === 'hidden';
+    applyToolbarPlace();
     applyPin();
     updateCursorStyle();
     layout();
@@ -1369,7 +1465,7 @@
     if (S.pc) for (const r of S.pc.getReceivers()) applyBuffer(r);
     applyVolume();
     applyPicture();
-    updateTouchPad(); updateKeyPad();
+    updateTouchPad(); updateKeyPad(); applyTpLayout();
   }
 
   function updateCursorStyle() {
@@ -1398,15 +1494,16 @@
     const el = mediaEl();
     const [w, h] = mediaSize();
     if (!w || !h) return;
-    const pad = pinnedSpace();
-    const padT = cfg('toolbar') === 'bottom' ? 0 : pad, padB = cfg('toolbar') === 'bottom' ? pad : 0;
-    const vw = innerWidth, vh = innerHeight - padT - padB;
+    const pad = pinnedSpace(), at = toolbarAt();
+    const padT = ['bottom', 'left', 'right'].includes(at) ? 0 : pad, padB = at === 'bottom' ? pad : 0;
+    const padL = at === 'left' ? pad : 0, padR = at === 'right' ? pad : 0;
+    const vw = innerWidth - padL - padR, vh = innerHeight - padT - padB;
     const mode = cfg('scaleMode');
     const s = mode === 'fill' ? Math.max(vw / w, vh / h) : mode === 'native' ? 1 / (devicePixelRatio || 1) : Math.min(vw / w, vh / h);
     const V = S.view;
     const W = w * s * V.zoom, H = h * s * V.zoom;
-    if (V.zoom === 1 && mode !== 'native') { V.left = (vw - W) / 2; V.top = padT + (vh - H) / 2; } else {
-      V.left = W <= vw ? (vw - W) / 2 : clamp(V.left, vw - W, 0);
+    if (V.zoom === 1 && mode !== 'native') { V.left = padL + (vw - W) / 2; V.top = padT + (vh - H) / 2; } else {
+      V.left = W <= vw ? padL + (vw - W) / 2 : clamp(V.left, padL + vw - W, padL);
       V.top = H <= vh ? padT + (vh - H) / 2 : clamp(V.top, padT + vh - H, padT);
     }
     V.W = W; V.H = H;
@@ -1457,7 +1554,7 @@
     kcRelease();
   }
   const active = () => !$('#stream').hidden && S.gotFrame && $('#overlay').classList.contains('gone');
-  const uiTarget = t => t && t.closest && t.closest('#toolbar, #pop, #panel, #overlay, #unmute, #tpad');
+  const uiTarget = t => t && t.closest && t.closest('#toolbar, #pop, #panel, #overlay, #unmute, #tpad, #tp-edit');
 
   // keyboard
   const mapCode = (code, e) => {
@@ -1748,47 +1845,861 @@
   stage.addEventListener('touchcancel', touchEnd, { passive: false });
 
   // ------------------------------------------------------------ toolbar
+  // ------------------------------------------------------------ make it yours (Settings: Look, Toolbar, Profiles)
+  // Each device can recolour the page, rearrange and re-icon the toolbar, add its own buttons and
+  // shortcuts, move the on-screen controller, and keep all of it in profiles that switch by
+  // themselves while a chosen game is in front on the PC. It all lives in this browser (prefs).
+
+  // ---- toolbar items, in their default order (custom buttons join as "btn:<id>")
+  const TB_ITEMS = [
+    { id: 'name', label: 'Name and logo' },
+    { id: 'sep1', label: 'Divider', sep: true },
+    { id: 'numbers', label: 'Ping, latency and fps' },
+    { id: 'sep2', label: 'Divider', sep: true },
+    { id: 'quality', label: 'Quality', icon: 'gauge' },
+    { id: 'display', label: 'Switch screen', icon: 'monitor', when: () => S.displays.length > 1 },
+    { id: 'keyboard', label: 'On-screen keyboard', icon: 'keyboard', title: 'Keyboard', when: () => isTouch },
+    { id: 'keys', label: 'Special keys', icon: 'command' },
+    { id: 'pads', label: 'Controllers', icon: 'gamepad', when: () => !!(S.controllers && S.controllers.allowed && S.control), on: () => [...PADS.values()].some(p => p.player) },
+    { id: 'cover', label: 'What the PC\'s monitor shows', icon: 'eyeoff', when: () => !!(S.cover && S.cover.allow), on: () => S.cover.mode !== 'normal' && !S.cover.peek },
+    { id: 'clipboard', label: 'Clipboard and typing', icon: 'clipboard' },
+    { id: 'mouse', label: 'Lock mouse for games', icon: () => (cfg('mouseMode') === 'relative' ? 'lock' : 'mouse'), when: () => !isTouch, on: () => cfg('mouseMode') === 'relative', title: () => (cfg('mouseMode') === 'relative' ? 'Mouse locked for games (click to unlock)' : 'Lock mouse for games') },
+    { id: 'sound', label: 'Sound and volume', icon: () => (cfg('sound') !== false ? 'volume' : 'mute'), on: () => cfg('sound') === false },
+    { id: 'capture', label: 'Screenshot, clip, picture-in-picture', icon: () => (REC.rec ? 'rec' : 'camera'), title: () => (REC.rec ? 'Recording: stop it here' : 'Screenshot, record a clip, picture-in-picture') },
+    { id: 'stats', label: 'Stats overlay', icon: 'activity', on: () => cfg('stats') !== 'off', title: 'Stats overlay (Ctrl+Alt+Shift+S)' },
+    { id: 'fullscreen', label: 'Full screen', icon: () => (document.fullscreenElement ? 'shrink' : 'expand'), title: 'Full screen (Ctrl+Alt+Shift+F)' },
+    { id: 'profiles', label: 'Profiles', icon: 'layers', when: () => profileList().length > 1, title: () => `Profile: ${activeProfile().name}` },
+    { id: 'pcpower', label: 'PC power and fixes', icon: 'restart', when: () => S.control, title: 'Restart or sleep this PC' },
+    { id: 'settings', label: 'Settings', icon: 'sliders', locked: true },
+    { id: 'pin', label: 'Keep the toolbar open', icon: 'pin', on: () => pinned(), title: () => (pinned() ? 'Toolbar kept open (click to let it hide)' : 'Keep the toolbar open') },
+    { id: 'sep3', label: 'Divider', sep: true },
+    { id: 'power', label: 'Disconnect and sign out', icon: 'power', danger: true, title: 'Disconnect' },
+  ];
+  const TB_POP = ['quality', 'display', 'keys', 'clipboard', 'power', 'pcpower', 'cover', 'pads', 'sound', 'capture', 'profiles'];
+  const val = v => (typeof v === 'function' ? v() : v);
+  const listOf = k => (Array.isArray(cfg(k)) ? cfg(k).filter(x => typeof x === 'string') : []);
+  const objOf = k => { const v = cfg(k); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+  const buttons = () => (Array.isArray(cfg('buttons')) ? cfg('buttons').filter(b => b && typeof b === 'object' && typeof b.id === 'string') : []);
+  const tbIcons = () => objOf('tbIcons');
+  const tbHidden = id => id !== 'settings' && listOf('tbHidden').includes(id);
+  function toolbarAt() { const v = cfg('toolbar'); return ['top', 'bottom', 'left', 'right', 'hidden'].includes(v) ? v : 'top'; }
+
+  function tbOrder() {
+    const btnIds = buttons().map(b => `btn:${b.id}`);
+    const known = new Set([...TB_ITEMS.map(i => i.id), ...btnIds]);
+    const out = [];
+    for (const id of listOf('tbOrder')) if (known.has(id) && !out.includes(id)) out.push(id);
+    // Items added since the order was saved go after the item they follow by default; buttons before Settings.
+    TB_ITEMS.forEach((it, i) => {
+      if (out.includes(it.id)) return;
+      const prev = TB_ITEMS.slice(0, i).reverse().find(p => out.includes(p.id));
+      out.splice(prev ? out.indexOf(prev.id) + 1 : 0, 0, it.id);
+    });
+    for (const id of btnIds) if (!out.includes(id)) out.splice(out.indexOf('settings'), 0, id);
+    return out;
+  }
+
+  function tbItemHtml(id) {
+    if (tbHidden(id)) return '';
+    if (id.startsWith('btn:')) {
+      const b = buttons().find(x => `btn:${x.id}` === id);
+      if (!b) return '';
+      return `<button class="tb-btn" data-btn="${esc(b.id)}" title="${esc(b.name || 'Button')}${b.hotkey ? ` (${esc(comboText(b.hotkey))})` : ''}">${icon(b.icon || 'star')}</button>`;
+    }
+    const it = TB_ITEMS.find(x => x.id === id);
+    if (!it || (it.when && !it.when())) return '';
+    if (it.sep) return '<div class="tb-sep"></div>';
+    if (id === 'name') return `<div class="tb-name"><img src="icon.png" alt=""><span>${esc((S.welcome && S.welcome.appName) || 'Beam Remote')}</span>${S.control ? '' : '<em class="badge">View only</em>'}</div>`;
+    if (id === 'numbers') return '<div class="tb-stats"></div>';
+    const cls = ['tb-btn', it.on && it.on() ? 'on' : '', it.danger ? 'danger' : '', id === 'capture' && REC.rec ? 'rec' : ''].filter(Boolean).join(' ');
+    return `<button class="${cls}" data-act="${id}" title="${esc(val(it.title) || it.label)}">${icon(tbIcons()[id] || val(it.icon))}</button>`;
+  }
+
+  function applyToolbarPlace() {
+    const at = toolbarAt(), align = cfg('tbAlign'), size = cfg('tbSize');
+    const tb = $('#toolbar'), edge = $('#edge');
+    for (const el of [tb, edge]) {
+      el.classList.remove('bottom', 'left', 'right', 'a-start', 'a-end', 'sz-small', 'sz-large');
+      if (['bottom', 'left', 'right'].includes(at)) el.classList.add(at);
+      if (align === 'start' || align === 'end') el.classList.add(`a-${align}`);
+    }
+    if (size === 'small' || size === 'large') tb.classList.add(`sz-${size}`);
+    edge.classList.toggle('touch', isTouch);
+    edge.hidden = at === 'hidden';
+  }
+
+  function toggleMouseLock() {
+    setClient('mouseMode', cfg('mouseMode') === 'relative' ? 'absolute' : 'relative');
+    if (cfg('mouseMode') === 'relative') toast('Click the picture to lock the mouse. Press Esc to release it.');
+    else if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  // Several settings at once (undefined removes one), then everything is redrawn once.
+  function setClients(changes) {
+    for (const [k, v] of Object.entries(changes)) { if (v === undefined) delete prefs.client[k]; else prefs.client[k] = v; }
+    savePrefs();
+    applyClientSettings();
+    buildToolbar();
+    if (!$('#panel').hidden) renderPanel();
+  }
+
+  // ---- look
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const LOOKS = [
+    ['pc', 'PC default', null],
+    ['graphite', 'Graphite', { accent: '#3a7afe', surface: '#151619', text: '#e7e8ea' }],
+    ['midnight', 'Midnight', { accent: '#5b8cff', surface: '#0f1522', text: '#dde5f2' }],
+    ['forest', 'Forest', { accent: '#3fb27f', surface: '#111a15', text: '#e0ebe4' }],
+    ['ember', 'Ember', { accent: '#f06a3c', surface: '#1b1412', text: '#f1e7e2' }],
+    ['violet', 'Violet', { accent: '#9a6bff', surface: '#17131f', text: '#e9e3f3' }],
+    ['mono', 'Mono', { accent: '#d6d7da', surface: '#101010', text: '#f2f2f2' }],
+    ['contrast', 'High contrast', { accent: '#ffd400', surface: '#000000', text: '#ffffff' }],
+    ['light', 'Light', { accent: '#2f6fed', surface: '#ffffff', text: '#17181b' }],
+    ['sand', 'Sand', { accent: '#b0641c', surface: '#f4efe6', text: '#2a241c' }],
+  ];
+  const LOOK_COLOURS = ['lookAccent', 'lookSurface', 'lookText'];
+  function lum(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function pcColors() {
+    const a = (S.welcome && S.welcome.appearance) || {};
+    const light = a.theme === 'light' || (a.theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+    return { accent: HEX.test(a.accent || '') ? a.accent : '#3a7afe', surface: light ? '#ffffff' : '#151619', text: light ? '#17181b' : '#e7e8ea' };
+  }
+  const pcRadius = () => { const r = Number(((S.welcome && S.welcome.appearance) || {}).radius); return Number.isFinite(r) ? r : 8; };
+  // The colours in use, or null for the PC's own look.
+  function lookColors() {
+    const p = cfg('lookPreset') || 'pc';
+    if (p === 'pc') return null;
+    const base = (LOOKS.find(l => l[0] === p) || [])[2] || pcColors();
+    const pick = (k, d) => (HEX.test(cfg(k) || '') ? cfg(k) : d);
+    return { accent: pick('lookAccent', base.accent), surface: pick('lookSurface', base.surface), text: pick('lookText', base.text) };
+  }
+  const LOOK_VARS = ['--accent', '--on-accent', '--ov-bg', '--ov-alpha', '--ov-text', '--ov-text-2', '--ov-border', '--ov-hover', '--ov-field', '--radius', '--icon-stroke', '--icon-color', '--cursor-color'];
+  function applyLook() {
+    const root = document.documentElement, st = root.style;
+    for (const v of LOOK_VARS) st.removeProperty(v);
+    if (S.welcome) applyAppearance({ ...(S.welcome.appearance || {}), appName: S.welcome.appName });
+    const c = lookColors();
+    if (c) {
+      const light = lum(c.surface) > 0.45;
+      root.dataset.theme = light ? 'light' : 'dark';
+      st.setProperty('--accent', c.accent);
+      st.setProperty('--ov-bg', c.surface);
+      st.setProperty('--ov-text', c.text);
+      st.setProperty('--ov-text-2', `color-mix(in srgb, ${c.text} 58%, ${c.surface})`);
+      st.setProperty('--ov-border', `color-mix(in srgb, ${c.text} ${light ? 13 : 10}%, transparent)`);
+      st.setProperty('--ov-hover', `color-mix(in srgb, ${c.text} 8%, transparent)`);
+      st.setProperty('--ov-field', `color-mix(in srgb, ${c.text} 5%, transparent)`);
+    }
+    const alpha = Number(cfg('lookAlpha'));
+    if (Number.isFinite(alpha)) st.setProperty('--ov-alpha', `${clamp(alpha, 50, 100)}%`);
+    const r = Number(cfg('lookRadius'));
+    if (cfg('lookRadius') != null && Number.isFinite(r)) st.setProperty('--radius', `${clamp(r, 0, 16)}px`);
+    const w = { thin: 1.25, bold: 2.4 }[cfg('iconWeight')];
+    if (w) st.setProperty('--icon-stroke', String(w));
+    if (HEX.test(cfg('iconColor') || '')) st.setProperty('--icon-color', cfg('iconColor'));
+    if (HEX.test(cfg('cursorColor') || '')) st.setProperty('--cursor-color', cfg('cursorColor'));
+    const accent = c ? c.accent : pcColors().accent;
+    st.setProperty('--on-accent', lum(accent) > 0.45 ? '#111111' : '#ffffff');
+  }
+
+  // ---- settings drawer helpers
+  const rangeHtml = (key, label, min, max, step, value, unit = '', help = '') => `<div class="setting"><label class="title">${esc(label)}<output data-unit="${esc(unit)}">${value}${esc(unit)}</output></label>
+    <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-key="${key}">${help ? `<p class="help">${esc(help)}</p>` : ''}</div>`;
+  const chipsHtml = (key, list, cur) => `<div class="chips c${list.length}">${list.map(([v, l]) => `<button class="chip-btn ${String(cur) === v ? 'active' : ''}" data-set="${key}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
+
+  function lookTabHtml() {
+    const cur = cfg('lookPreset') || 'pc';
+    const pc = pcColors();
+    const c = lookColors() || pc;
+    const changed = cur !== 'pc' && LOOK_COLOURS.some(k => HEX.test(cfg(k) || ''));
+    const sw = x => `<span class="sw"><i style="background:${x.surface}"></i><i style="background:${x.accent}"></i></span>`;
+    const colorRow = (k, label, value, clearable) => `<div class="color-row"><span>${label}</span><span class="row">${clearable && HEX.test(cfg(k) || '') ? `<button class="clear" data-look-clear="${k}">Default</button>` : ''}<input type="color" data-look="${k}" value="${value}" aria-label="${esc(label)}"></span></div>`;
+    return `<div class="setting"><label class="title">Theme</label>
+        <div class="looks">${LOOKS.map(([id, name, v]) => `<button class="look-btn ${cur === id ? 'active' : ''}" data-look-preset="${id}">${sw(v || pc)}${esc(name)}</button>`).join('')}</div>
+        <p class="help">${cur === 'pc' ? 'The colours set in the app on the PC (Appearance).' : cur === 'custom' ? 'Your own colours, on this device only.' : `On this device only.${changed ? ' Colours changed below.' : ''}`}</p></div>
+      <div class="setting"><label class="title">Colours</label>
+        ${colorRow('lookAccent', 'Accent', c.accent)}
+        ${colorRow('lookSurface', 'Toolbar and menus', c.surface)}
+        ${colorRow('lookText', 'Text', c.text)}
+        ${colorRow('iconColor', 'Toolbar icons', HEX.test(cfg('iconColor') || '') ? cfg('iconColor') : c.text, true)}
+        ${colorRow('cursorColor', 'Cursor dot', HEX.test(cfg('cursorColor') || '') ? cfg('cursorColor') : '#ffffff', true)}</div>
+      ${rangeHtml('client.lookAlpha', 'Opacity', 50, 100, 1, Number.isFinite(cfg('lookAlpha')) ? cfg('lookAlpha') : 96, '%', 'Lower lets the picture show through the toolbar and menus.')}
+      ${rangeHtml('client.lookRadius', 'Corner roundness', 0, 16, 1, Number.isFinite(cfg('lookRadius')) ? cfg('lookRadius') : pcRadius(), ' px')}
+      <div class="setting"><label class="title">Icon style</label>${chipsHtml('iconWeight', [['thin', 'Thin'], ['regular', 'Regular'], ['bold', 'Bold']], cfg('iconWeight') || 'regular')}
+        <p class="help">To change single icons, open Toolbar and click one.</p></div>
+      ${TAB_KEYS.overlay.map(settingHtml).join('')}
+      <div class="setting"><button class="btn" data-look-reset="1">Reset the look</button></div>`;
+  }
+
+  // ---- icon picker
+  const ICON_PICK = ['star', 'heart', 'bolt', 'flame', 'rocket', 'trophy', 'target', 'crosshair', 'sword', 'gamepad', 'car', 'flag', 'map', 'dice',
+    'music', 'headphones', 'mic', 'volume', 'mute', 'video', 'camera', 'image', 'monitor', 'tv', 'phone', 'keyboard', 'mouse', 'command',
+    'terminal', 'code', 'folder', 'file', 'globe', 'wifi', 'link', 'download', 'upload', 'search', 'chat', 'mail', 'bell', 'user', 'users',
+    'home', 'cog', 'sliders', 'layers', 'grid', 'list', 'play', 'pause', 'stop', 'skip', 'refresh', 'restart', 'power', 'lock', 'key',
+    'shield', 'eye', 'eyeoff', 'sun', 'moon', 'clock', 'coffee', 'box', 'cpu', 'battery', 'trash', 'copy', 'clipboard', 'scissors', 'undo',
+    'hand', 'plus', 'check', 'alert', 'info', 'help', 'pin', 'activity', 'gauge', 'expand', 'x'];
+  function iconGridHtml(cur, allowDefault) {
+    const txt = typeof cur === 'string' && cur.startsWith('txt:') ? cur.slice(4) : '';
+    return `<div class="icon-grid">${ICON_PICK.filter(n => ICONS[n]).map(n => `<button class="${n === cur ? 'active' : ''}" data-ic="${n}" title="${n}">${icon(n)}</button>`).join('')}</div>
+      <div class="row tight icon-txt"><input type="text" id="ic-txt" maxlength="3" placeholder="Or 1 to 3 letters" value="${esc(txt)}" spellcheck="false"><button class="btn small" data-ic-txt="1">Use letters</button>${allowDefault ? '<button class="btn small" data-ic="">Default</button>' : ''}</div>`;
+  }
+  function setIcon(target, name) {
+    if (target === 'draft') { if (S.btnEdit) S.btnEdit.draft.icon = name || 'star'; S.iconPick = null; renderPanel(); return; }
+    S.iconPick = null;
+    if (target.startsWith('btn:')) {
+      const list = buttons().map(b => (`btn:${b.id}` === target ? { ...b, icon: name || 'star' } : { ...b }));
+      setClients({ buttons: list });
+      return;
+    }
+    const map = { ...tbIcons() };
+    if (name) map[target] = name; else delete map[target];
+    setClients({ tbIcons: Object.keys(map).length ? map : undefined });
+  }
+
+  // ---- toolbar tab
+  function tbRowHtml(id) {
+    const b = id.startsWith('btn:') ? buttons().find(x => `btn:${x.id}` === id) : null;
+    const it = b ? null : TB_ITEMS.find(x => x.id === id);
+    if (!b && !it) return '';
+    const shown = !tbHidden(id);
+    let face;
+    if (b) face = `<button class="ic-btn" data-ic-for="${esc(id)}" title="Change icon">${icon(b.icon || 'star')}</button>`;
+    else if (it.sep) face = '<span class="ic-btn none"><i class="sep-line"></i></span>';
+    else if (id === 'name') face = '<span class="ic-btn none"><img src="icon.png" alt=""></span>';
+    else if (id === 'numbers') face = `<span class="ic-btn none">${icon('activity')}</span>`;
+    else face = `<button class="ic-btn" data-ic-for="${esc(id)}" title="Change icon">${icon(tbIcons()[id] || val(it.icon))}</button>`;
+    const note = b ? buttonSummary(b) : it.when && !it.when() ? 'Not available here' : tbIcons()[id] ? 'Own icon' : '';
+    const pickFor = b ? (b.icon || 'star') : it && !it.sep ? tbIcons()[id] || val(it.icon) : '';
+    return `<div class="tbi ${shown ? '' : 'off'}" data-tbi="${esc(id)}">
+      <span class="grip" title="Drag to move">${icon('grip')}</span>${face}
+      <span class="tbi-name">${esc(b ? b.name || 'Button' : it.label)}${note ? `<small>${esc(note)}</small>` : ''}</span>
+      ${b ? `<button class="tb-btn" data-be-edit="${esc(b.id)}" title="Edit">${icon('pencil')}</button>` : ''}
+      ${it && it.locked ? '<small class="tbi-lock">Always</small>' : `<label class="switch" title="Show"><input type="checkbox" data-tb-show="${esc(id)}" ${shown ? 'checked' : ''}></label>`}
+    </div>${S.iconPick === id ? iconGridHtml(pickFor, !b) : ''}`;
+  }
+  function toolbarTabHtml() {
+    if (S.btnEdit) return buttonEditorHtml();
+    const at = toolbarAt(), side = at === 'left' || at === 'right';
+    return `<div class="setting"><label class="title">Where</label>${chipsHtml('toolbar', [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'], ['hidden', 'Hidden']], at)}
+        <p class="help">Hidden: Ctrl+Alt+Shift+M still opens it.</p></div>
+      <div class="setting"><label class="title">Along the edge</label>${chipsHtml('tbAlign', side ? [['start', 'Top'], ['center', 'Middle'], ['end', 'Bottom']] : [['start', 'Left'], ['center', 'Middle'], ['end', 'Right']], cfg('tbAlign') || 'center')}</div>
+      <div class="setting"><label class="title">Size</label>${chipsHtml('tbSize', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], cfg('tbSize') || 'normal')}</div>
+      <div class="setting"><label class="title">Hides after</label>${chipsHtml('tbDelay', [['quick', 'Quick'], ['normal', 'Normal'], ['slow', 'Slow'], ['never', 'Never']], pinned() ? 'never' : cfg('tbDelay') || 'normal')}</div>
+      <div class="setting"><label class="title">Buttons</label>
+        <p class="help">Drag the dots to reorder, click an icon to change it, and switch off what you don't use. Settings always stays.</p>
+        <div class="tbi-list">${tbOrder().map(tbRowHtml).join('')}</div>
+        <div class="row kb-foot"><button class="btn" data-be-new="1">${icon('plus')}Add a button</button><button class="btn" data-tb-reset="1">Reset the toolbar</button></div></div>`;
+  }
+
+  // ---- custom buttons: press keys, type text, open an app on the PC, or a Beam Remote action
+  const BTN_ACTIONS = [
+    ['screenshot', 'Save a screenshot'], ['record', 'Start or stop recording'], ['fullscreen', 'Full screen'], ['stats', 'Cycle the stats overlay'],
+    ['sound', 'Sound on or off'], ['soundonly', 'Sound only (picture off)'], ['mouse', 'Lock or unlock the mouse'], ['keycontroller', 'Keyboard as a controller on or off'],
+    ['pip', 'Picture-in-picture'], ['pin', 'Keep the toolbar open'], ['nextscreen', 'Next screen'], ['unfreeze', 'Unfreeze'],
+    ['close-front', 'Force-close the app in front'], ['desktop', 'Show the desktop'], ['restart-stream', 'Restart the stream'],
+    ['profile', 'Switch to a profile'], ['preset', 'Quality preset'],
+  ];
+  const MOD_CODES = { Ctrl: 'ControlLeft', Alt: 'AltLeft', Shift: 'ShiftLeft', Win: 'MetaLeft' };
+  const MOD_OF = { ControlLeft: 'Ctrl', AltLeft: 'Alt', ShiftLeft: 'Shift', MetaLeft: 'Win' };
+  const draftKeys = d => [...['Ctrl', 'Alt', 'Shift', 'Win'].filter(m => d.mods.includes(m)).map(m => MOD_CODES[m]), ...(d.key ? [d.key] : [])];
+  const keysText = keys => keys.map(k => MOD_OF[k] || keyName(k)).join(' + ');
+  const appName = id => ((S.launchApps || []).find(a => a.id === id) || {}).name || '';
+  function buttonSummary(b) {
+    let s = '';
+    if (b.kind === 'keys') s = keysText(b.keys || []);
+    else if (b.kind === 'text') s = `Types "${String(b.text || '').slice(0, 24)}${String(b.text || '').length > 24 ? '…' : ''}"`;
+    else if (b.kind === 'app') s = appName(b.app) ? `Opens ${appName(b.app)}` : 'Opens an app not on this PC\'s list';
+    else if (b.action === 'profile') s = `Profile: ${(profileList().find(p => p.id === b.arg) || { name: '?' }).name}`;
+    else if (b.action === 'preset') s = `Quality: ${b.arg || '?'}`;
+    else s = (BTN_ACTIONS.find(a => a[0] === b.action) || [, 'Action'])[1];
+    return b.hotkey ? `${s} · ${comboText(b.hotkey)}` : s;
+  }
+  function defaultButtonName(d) {
+    if (d.kind === 'keys') return draftKeys(d).length ? keysText(draftKeys(d)) : 'Keys';
+    if (d.kind === 'text') return d.text ? `Type ${d.text.slice(0, 14)}` : 'Type text';
+    if (d.kind === 'app') return appName(d.app) || ((S.launchApps || [])[0] || {}).name || 'Open an app';
+    if (d.action === 'profile') return (profileList().find(p => p.id === d.arg) || profileList()[0]).name;
+    if (d.action === 'preset') return d.arg || (S.presets[0] || {}).name || 'Quality';
+    return (BTN_ACTIONS.find(a => a[0] === d.action) || [, 'Button'])[1];
+  }
+  function openButtonEditor(id) {
+    const b = id ? buttons().find(x => x.id === id) : null;
+    const keys = b && Array.isArray(b.keys) ? b.keys : [];
+    S.btnEdit = {
+      id: b ? b.id : null,
+      draft: {
+        name: b ? b.name || '' : '', icon: b ? b.icon || 'star' : 'star', kind: b ? b.kind || 'keys' : 'keys',
+        mods: keys.filter(k => MOD_OF[k]).map(k => MOD_OF[k]), key: keys.filter(k => !MOD_OF[k]).pop() || '',
+        text: b ? b.text || '' : '', app: b ? b.app || '' : '', action: b ? b.action || 'screenshot' : 'screenshot', arg: b ? b.arg || '' : '',
+        hotkey: b ? b.hotkey || '' : '', show: b ? !tbHidden(`btn:${b.id}`) : true,
+      },
+    };
+    S.iconPick = null; S.hkBinding = null;
+    openPanel('toolbar');
+    const body = $('#panel .panel-body'); if (body) body.scrollTop = 0;
+  }
+  // What's typed in the editor, kept across redraws.
+  function readDraft() {
+    const d = S.btnEdit && S.btnEdit.draft;
+    if (!d) return;
+    const get = sel => { const el = $(sel); return el ? el.value : null; };
+    for (const [sel, k] of [['#be-name', 'name'], ['#be-text', 'text'], ['#be-app', 'app'], ['#be-action', 'action'], ['#be-arg', 'arg']]) { const v = get(sel); if (v != null) d[k] = v; }
+    const show = $('#be-show'); if (show) d.show = show.checked;
+  }
+  function buttonEditorHtml() {
+    const d = S.btnEdit.draft;
+    let what = '';
+    if (d.kind === 'keys') {
+      const listening = S.hkBinding === 'be-key';
+      const keys = draftKeys(d);
+      what = `<div class="chips c4">${['Ctrl', 'Alt', 'Shift', 'Win'].map(m => `<button class="chip-btn ${d.mods.includes(m) ? 'active' : ''}" data-be-mod="${m}">${m}</button>`).join('')}</div>
+        <button class="kb-key wide${listening ? ' listening' : ''}${d.key ? '' : ' empty'}" data-be-key="1">${listening ? 'Press a key…' : d.key ? esc(keyName(d.key)) : 'Click, then press the main key'}</button>
+        <p class="help">${keys.length ? `Sends <b>${esc(keysText(keys))}</b> to the PC.` : 'Pick Ctrl, Alt, Shift or Win, then the main key.'} Win works here even though this device's own Windows key can't be sent.</p>`;
+    } else if (d.kind === 'text') {
+      what = `<textarea id="be-text" maxlength="2000" placeholder="Text to type on the PC" spellcheck="false">${esc(d.text)}</textarea><p class="help">Typed into whatever is in front on the PC, like a chat box.</p>`;
+    } else if (d.kind === 'app') {
+      const apps = S.launchApps || [];
+      what = apps.length
+        ? `<select id="be-app">${apps.map(a => `<option value="${esc(a.id)}" ${a.id === d.app ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select><p class="help">The app on the PC decides which apps are here (Browser controls, Apps for buttons).</p>`
+        : '<p class="help">No apps yet. In the app on the PC, open Browser controls, then Apps for buttons, and add the apps buttons may open.</p>';
+    } else {
+      what = `<select id="be-action" data-be-redraw="1">${BTN_ACTIONS.map(([id, l]) => `<option value="${id}" ${id === d.action ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+      if (d.action === 'profile') what += `<select id="be-arg" style="margin-top:8px">${profileList().map(p => `<option value="${esc(p.id)}" ${p.id === d.arg ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${profileList().length < 2 ? '<p class="help">Make more profiles in the Profiles tab.</p>' : ''}`;
+      if (d.action === 'preset') what += `<select id="be-arg" style="margin-top:8px">${S.presets.map(p => `<option value="${esc(p.name)}" ${p.name === d.arg ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
+    }
+    const hk = S.hkBinding === 'be-hk';
+    return `<div class="be"><div class="be-head"><button class="tb-btn" data-be-cancel="1" title="Back">${icon('back')}</button>${S.btnEdit.id ? 'Edit button' : 'New button'}</div>
+      <div class="setting"><label class="title">Name</label><input type="text" id="be-name" maxlength="24" value="${esc(d.name)}" placeholder="${esc(defaultButtonName(d))}" spellcheck="false"></div>
+      <div class="setting"><label class="title">Icon</label><div class="be-preview"><button class="ic-btn" data-ic-for="draft" title="Change icon">${icon(d.icon)}</button><span class="help">Click it to pick an icon or letters.</span></div>${S.iconPick === 'draft' ? iconGridHtml(d.icon, false) : ''}</div>
+      <div class="setting"><label class="title">What it does</label>
+        <div class="chips c2">${[['keys', 'Press keys'], ['text', 'Type text'], ['app', 'Open an app on the PC'], ['action', 'Beam Remote action']].map(([k, l]) => `<button class="chip-btn ${d.kind === k ? 'active' : ''}" data-be-kind="${k}">${l}</button>`).join('')}</div>
+        <div style="margin-top:10px">${what}</div></div>
+      <div class="setting"><label class="title">Shortcut</label>
+        <button class="kb-key wide${hk ? ' listening' : ''}${d.hotkey ? '' : ' empty'}" data-be-hk="1">${hk ? 'Press keys…' : d.hotkey ? esc(comboText(d.hotkey)) : 'None (optional)'}</button>
+        <p class="help">With Ctrl or Alt, so normal typing still reaches the PC. Backspace clears it.</p></div>
+      <div class="setting"><label class="switch"><span>Show in the toolbar</span><input type="checkbox" id="be-show" ${d.show ? 'checked' : ''}></label><p class="help">Off: only its shortcut runs it.</p></div>
+      <div class="be-actions"><button class="btn primary" data-be-save="1">Save</button><button class="btn" data-be-cancel="1">Cancel</button><span class="grow"></span>${S.btnEdit.id ? '<button class="btn danger-text" data-be-del="1">Delete</button>' : ''}</div></div>`;
+  }
+  function saveButton() {
+    readDraft();
+    const d = S.btnEdit.draft;
+    if (d.kind === 'keys' && !draftKeys(d).length) return toast('Pick the keys to send.');
+    if (d.kind === 'text' && !d.text) return toast('Type the text to send.');
+    if (d.kind === 'app' && !(S.launchApps || []).some(a => a.id === d.app)) return toast('Pick an app. The app on the PC adds them (Browser controls, Apps for buttons).');
+    const b = { id: S.btnEdit.id || `b${Date.now().toString(36)}`, name: (d.name || '').trim().slice(0, 24) || defaultButtonName(d), icon: d.icon || 'star', kind: d.kind, hotkey: d.hotkey || '' };
+    if (d.kind === 'keys') b.keys = draftKeys(d);
+    else if (d.kind === 'text') b.text = d.text.slice(0, 2000);
+    else if (d.kind === 'app') b.app = d.app;
+    else { b.action = d.action; if (d.action === 'profile') b.arg = d.arg || (profileList()[0] || {}).id; if (d.action === 'preset') b.arg = d.arg || (S.presets[0] || {}).name; }
+    const list = buttons().map(x => ({ ...x }));
+    // A shortcut belongs to one thing: taking it here frees it elsewhere.
+    if (b.hotkey) {
+      for (const x of list) if (x.id !== b.id && x.hotkey === b.hotkey) x.hotkey = '';
+      const hm = hotkeyMap();
+      if (Object.values(hm).includes(b.hotkey)) { for (const k of Object.keys(hm)) if (hm[k] === b.hotkey) hm[k] = ''; prefs.client.hotkeys = hm; }
+    }
+    const at = list.findIndex(x => x.id === b.id);
+    if (at >= 0) list[at] = b; else list.push(b);
+    const hidden = listOf('tbHidden').filter(x => x !== `btn:${b.id}`);
+    if (!d.show) hidden.push(`btn:${b.id}`);
+    S.btnEdit = null; S.iconPick = null; S.hkBinding = null;
+    setClients({ buttons: list, tbHidden: hidden });
+    toast(`Saved "${b.name}".`);
+  }
+  function deleteButton() {
+    const id = S.btnEdit && S.btnEdit.id;
+    const b = buttons().find(x => x.id === id);
+    if (!b || !confirm(`Delete the button "${b.name}"?`)) return;
+    S.btnEdit = null; S.iconPick = null; S.hkBinding = null;
+    setClients({ buttons: buttons().filter(x => x.id !== id), tbOrder: listOf('tbOrder').filter(x => x !== `btn:${id}`), tbHidden: listOf('tbHidden').filter(x => x !== `btn:${id}`) });
+  }
+  function runButton(id) {
+    const b = buttons().find(x => x.id === id);
+    if (!b) return;
+    closePop();
+    const needs = ['keys', 'text', 'app'].includes(b.kind) || (b.kind === 'action' && ['unfreeze', 'close-front', 'desktop', 'mouse', 'keycontroller'].includes(b.action));
+    if (needs && !S.control) { toast('This device can only watch.'); return; }
+    if (b.kind === 'keys') { if (Array.isArray(b.keys) && b.keys.length) sendInput(['c', b.keys.slice(0, 8)]); }
+    else if (b.kind === 'text') { if (b.text) sendInput(['t', String(b.text).slice(0, 2000)]); }
+    else if (b.kind === 'app') send({ t: 'launch', id: b.app });
+    else runAction(b.action, b.arg);
+  }
+  function runAction(a, arg) {
+    if (a === 'screenshot') screenshot();
+    else if (a === 'record') toggleRecording();
+    else if (a === 'fullscreen') toggleFullscreen();
+    else if (a === 'stats') cycleStats();
+    else if (a === 'sound') { setClient('sound', cfg('sound') === false); if (cfg('sound') !== false) { ensureAudio(); playSound(); } toast(cfg('sound') === false ? 'Sound off' : 'Sound on'); }
+    else if (a === 'soundonly') setPaused('sound', !PAUSE.reasons.has('sound'));
+    else if (a === 'mouse') toggleMouseLock();
+    else if (a === 'keycontroller') toggleKeyController();
+    else if (a === 'pip') togglePip();
+    else if (a === 'pin') { setClient('toolbarPin', !pinned()); if (!pinned()) showToolbar(1500); }
+    else if (a === 'nextscreen') {
+      if (S.displays.length < 2) { toast('This PC has one screen.'); return; }
+      const i = S.displays.findIndex(d => String(d.id) === String(S.display));
+      const d = S.displays[(i + 1) % S.displays.length];
+      send({ t: 'display', id: d.id }); S.display = String(d.id); toast(`Screen: ${d.name}`);
+    } else if (['unfreeze', 'close-front', 'desktop', 'restart-stream'].includes(a)) runFix(a);
+    else if (a === 'profile') { if (switchProfile(arg)) toast(`Profile: ${activeProfile().name}`); }
+    else if (a === 'preset') {
+      const p = S.presets.find(x => x.name === arg);
+      if (!p) { toast('That quality preset is gone.'); return; }
+      applyQuality({ resolution: p.resolution, fps: p.fps, bitrateKbps: p.bitrateKbps }, true);
+      toast(`Quality: ${p.name}`);
+    }
+  }
+
+  // ---- profiles
+  // A profile is everything this device sets (except the stuck-PC shortcuts, which stay put so
+  // they always work). Changes save to the profile in use.
+  function cloneJson(o) { return o == null ? null : JSON.parse(JSON.stringify(o)); }
+  function profiles() {
+    if (!prefs.profiles || !Array.isArray(prefs.profiles.list) || !prefs.profiles.list.length) prefs.profiles = { list: [{ id: 'default', name: 'Default', apps: [] }], active: 'default', auto: true };
+    const P = prefs.profiles;
+    if (!P.list.some(p => p.id === P.active)) P.active = P.list[0].id;
+    return P;
+  }
+  function profileList() { return prefs.profiles && Array.isArray(prefs.profiles.list) && prefs.profiles.list.length ? prefs.profiles.list : [{ id: 'default', name: 'Default', apps: [] }]; }
+  function activeProfile() { const P = profiles(); return P.list.find(p => p.id === P.active); }
+  function snapshotClient() { const c = cloneJson(prefs.client) || {}; delete c.hotkeys; return c; }
+  // Called by savePrefs: the profile in use follows every change.
+  function syncProfile() {
+    if (!prefs.profiles || !Array.isArray(prefs.profiles.list)) return;
+    const p = prefs.profiles.list.find(x => x.id === prefs.profiles.active);
+    if (!p) return;
+    p.client = snapshotClient();
+    p.quality = cloneJson(prefs.quality);
+  }
+  const AUTO = { from: null, timer: null };
+  function switchProfile(id, how = 'manual') {
+    const P = profiles();
+    const to = P.list.find(p => p.id === id);
+    if (!to || to.id === P.active) return false;
+    if (how === 'manual') { AUTO.from = null; clearTimeout(AUTO.timer); }
+    kcRelease();
+    syncProfile();
+    const was = { latency: latencyMode(), quality: JSON.stringify(prefs.quality || null) };
+    P.active = to.id;
+    const keep = 'hotkeys' in prefs.client ? { hotkeys: prefs.client.hotkeys } : {};
+    if (to.client) prefs.client = { ...cloneJson(to.client), ...keep };
+    if (to.quality) prefs.quality = cloneJson(to.quality);
+    S.btnEdit = null; S.iconPick = null; S.hkBinding = null; S.kcBinding = null; S.profRename = null;
+    savePrefs();
+    if (to.quality && JSON.stringify(to.quality) !== was.quality) { S.stream = { ...S.stream, ...to.quality }; send({ t: 'quality', changes: to.quality, save: false }); }
+    if (latencyMode() !== was.latency) { send({ t: 'latency', mode: latencyMode() }); if (S.transport === 'webrtc' && S.pc) restartTransport(); }
+    applyClientSettings();
+    buildToolbar();
+    if (!$('#panel').hidden) renderPanel();
+    return true;
+  }
+  // The PC says which program is in front: a profile listing it switches on; a few seconds after it
+  // leaves, the profile from before comes back.
+  const exeKey = s => String(s || '').trim().toLowerCase();
+  function onFront(exe) {
+    S.front = exe || '';
+    const note = $('#front-now'); if (note) note.innerHTML = frontNowHtml();
+    if (!exe || !prefs.profiles || profiles().auto === false) return;
+    const P = profiles();
+    const hit = P.list.find(p => (p.apps || []).some(a => exeKey(a) === exeKey(exe)));
+    clearTimeout(AUTO.timer);
+    if (hit) {
+      if (hit.id === P.active) return;
+      const from = AUTO.from || P.active;
+      if (switchProfile(hit.id, 'auto')) { AUTO.from = from; toast(`Profile: ${hit.name} (${exe} is in front)`); }
+      return;
+    }
+    if (!AUTO.from) return;
+    AUTO.timer = setTimeout(() => {
+      const back = AUTO.from; AUTO.from = null;
+      if (switchProfile(back, 'auto')) toast(`Profile: ${activeProfile().name}`);
+    }, 4000);
+  }
+  const frontNowHtml = () => (S.front ? `In front on the PC now: <b>${esc(S.front)}</b><button class="btn small" data-prof-app-front="1">Add it</button>` : 'Bring the game to the front on the PC, then add it here with one click.');
+  function profilesTabHtml() {
+    const P = profiles();
+    const cur = activeProfile();
+    return `<div class="setting"><label class="title">Profiles</label>
+        <p class="help">A profile keeps everything this device sets: quality, controls, keybinds, look, toolbar and buttons. Changes save to the profile in use.</p>
+        <div class="prof-list">${P.list.map(p => `<div class="prof">
+          ${S.profRename === p.id ? `<input type="text" data-prof-name="${esc(p.id)}" value="${esc(p.name)}" maxlength="24" spellcheck="false">`
+            : `<span class="prof-name">${esc(p.name)}${p.id === P.active ? '<small>In use</small>' : ''}${p.apps && p.apps.length ? `<em>${esc(p.apps.join(', '))}</em>` : ''}</span>`}
+          ${p.id === P.active ? '' : `<button class="btn small" data-prof-use="${esc(p.id)}">Use</button>`}
+          <button class="tb-btn" data-prof-rename="${esc(p.id)}" title="Rename">${icon('pencil')}</button>
+          ${p.id === 'default' ? '' : `<button class="tb-btn" data-prof-del="${esc(p.id)}" title="Delete">${icon('trash')}</button>`}</div>`).join('')}</div>
+        <div class="row tight" style="margin-top:10px"><input type="text" id="prof-new" placeholder="New profile, e.g. GTA 6" maxlength="24" spellcheck="false"><button class="btn small" data-prof-new="1">Add</button></div>
+        <p class="help">A new profile starts as a copy of the one in use.</p></div>
+      <div class="setting"><label class="title">Use "${esc(cur.name)}" while these apps are in front on the PC</label>
+        <div class="tags">${(cur.apps || []).map(a => `<span class="tag">${esc(a)}<button data-prof-app-del="${esc(a)}" title="Remove">${icon('x')}</button></span>`).join('') || '<span class="help">None yet.</span>'}</div>
+        <div class="row tight" style="margin-top:8px"><input type="text" id="prof-app" placeholder="Program name, e.g. GTA5.exe" spellcheck="false"><button class="btn small" data-prof-app-add="1">Add</button></div>
+        <p class="help" id="front-now">${frontNowHtml()}</p></div>
+      <div class="setting"><label class="switch"><span>Switch profiles by themselves</span><input type="checkbox" data-prof-auto="1" ${P.auto !== false ? 'checked' : ''}></label>
+        <p class="help">When an app from a profile's list comes to the front on the PC, that profile is used. A few seconds after it leaves, the one from before comes back.</p></div>
+      <div class="setting"><label class="title">Share</label>
+        <div class="row"><button class="btn small" data-prof-share="1">${icon('copy')}Copy "${esc(cur.name)}" as a code</button></div>
+        <div class="row tight" style="margin-top:8px"><input type="text" id="prof-code" placeholder="Paste a profile code from a friend" spellcheck="false"><button class="btn small" data-prof-import="1">Add</button></div>
+        <p class="help">Codes hold settings only, never passwords. Buttons that open apps only work for apps on this PC's own list.</p></div>`;
+  }
+  const b64 = s => { const u = new TextEncoder().encode(s); let bin = ''; for (const x of u) bin += String.fromCharCode(x); return btoa(bin); };
+  const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s), ch => ch.charCodeAt(0)));
+  function profileCode(p) {
+    const P = profiles();
+    const client = p.id === P.active ? snapshotClient() : p.client || {};
+    return `BEAM1.${b64(JSON.stringify({ n: p.name, c: client, q: p.id === P.active ? prefs.quality || null : p.quality || null, a: p.apps || [] }))}`;
+  }
+  function cleanImported(c) {
+    const out = {};
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return out;
+    for (const [k, v] of Object.entries(c)) {
+      if (!/^[a-zA-Z][a-zA-Z0-9]{0,40}$/.test(k) || k === 'hotkeys') continue;
+      const j = JSON.stringify(v);
+      if (j !== undefined && j.length <= 20000) out[k] = JSON.parse(j);
+    }
+    return out;
+  }
+  const cleanExe = s => { let x = String(s || '').trim().split(/[\\/]/).pop(); if (x && !/\.[a-z0-9]{2,4}$/i.test(x)) x += '.exe'; return /^[^:*?"<>|]{1,80}$/.test(x) ? x : ''; };
+  function profileFromCode(code) {
+    const m = /^BEAM1\.([A-Za-z0-9+/=]+)$/.exec(String(code || '').replace(/\s+/g, ''));
+    if (!m) return null;
+    let d;
+    try { d = JSON.parse(unb64(m[1])); } catch { return null; }
+    if (!d || typeof d.n !== 'string' || !d.c || typeof d.c !== 'object') return null;
+    const quality = d.q && typeof d.q === 'object' && !Array.isArray(d.q) ? cleanImported(d.q) : null;
+    return { name: d.n.trim().slice(0, 24) || 'Shared', client: cleanImported(d.c), quality, apps: Array.isArray(d.a) ? d.a.map(cleanExe).filter(Boolean).slice(0, 20) : [] };
+  }
+  function addAppToProfile(raw) {
+    const exe = cleanExe(raw);
+    if (!exe) { toast('Type the program\'s name, like GTA5.exe.'); return; }
+    const P = profiles(), cur = activeProfile();
+    cur.apps = (cur.apps || []).filter(a => exeKey(a) !== exeKey(exe));
+    cur.apps.push(exe);
+    const taken = P.list.filter(p => p !== cur && (p.apps || []).some(a => exeKey(a) === exeKey(exe)));
+    for (const p of taken) p.apps = p.apps.filter(a => exeKey(a) !== exeKey(exe));
+    savePrefs();
+    renderPanel();
+    toast(taken.length ? `${exe} now switches to "${cur.name}" (it was on "${taken[0].name}").` : `${exe} now switches to "${cur.name}".`);
+  }
+  function newProfile(name, from) {
+    profiles();
+    syncProfile();
+    const p = { id: `p${Date.now().toString(36)}`, name: String(name).trim().slice(0, 24), apps: from ? from.apps : [], client: from ? from.client : snapshotClient(), quality: from ? from.quality : cloneJson(prefs.quality) };
+    prefs.profiles.list.push(p);
+    savePrefs();
+    return p;
+  }
+
+  // ---- on-screen controller: move and resize its groups (touch screens)
+  const TPE = { on: false, sel: null, drag: null };
+  function tpLayout() { const l = cfg('tpLayout'); return l && typeof l === 'object' && !Array.isArray(l) ? l : {}; }
+  function applyTpLayout() {
+    const pad = $('#tpad');
+    const L = tpLayout(), scale = clamp(Number(cfg('tpScale')) || 100, 60, 160) / 100;
+    const alpha = Number(cfg('tpAlpha'));
+    pad.style.setProperty('--tp-alpha', String(Number.isFinite(alpha) ? clamp(alpha, 20, 100) / 100 : 1));
+    for (const g of pad.querySelectorAll('[data-g]')) {
+      const p = L[g.dataset.g];
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        Object.assign(g.style, { left: `${clamp(p.x, 0, 1) * 100}%`, top: `${clamp(p.y, 0, 1) * 100}%`, right: 'auto', bottom: 'auto', margin: '0', transformOrigin: '50% 50%', transform: `translate(-50%, -50%) scale(${clamp(Number(p.s) || 1, 0.5, 2) * scale})` });
+      } else {
+        Object.assign(g.style, { left: '', top: '', right: '', bottom: '', margin: '', transformOrigin: '', transform: scale !== 1 ? `scale(${scale})` : '' });
+      }
+    }
+  }
+  function tpPosOf(g) {
+    const r = g.getBoundingClientRect();
+    const s = (tpLayout()[g.dataset.g] || {}).s || 1;
+    return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight, s };
+  }
+  function tpMarkSel() { for (const g of $('#tpad').querySelectorAll('[data-g]')) g.classList.toggle('sel', g.dataset.g === TPE.sel); }
+  function tpLayoutHtml() {
+    if (!isTouch) return '';
+    return `<div class="setting"><label class="title">On-screen controller layout</label>
+        <div class="row"><button class="btn" data-tp-edit="1">${icon('hand')}Move and resize</button><button class="btn" data-tp-reset="1">Reset</button></div>
+        <p class="help">Drag each group of buttons where your thumbs want them, and make any group bigger or smaller.</p></div>
+      ${rangeHtml('client.tpScale', 'Controller size', 60, 150, 5, Number(cfg('tpScale')) || 100, '%')}
+      ${rangeHtml('client.tpAlpha', 'Controller opacity', 20, 100, 5, Number.isFinite(cfg('tpAlpha')) ? cfg('tpAlpha') : 100, '%')}`;
+  }
+  function startTpEdit() {
+    closePanel();
+    TPE.on = true; TPE.sel = null; TPE.drag = null;
+    const pad = $('#tpad');
+    pad.hidden = false;
+    pad.classList.add('editing');
+    document.body.classList.add('tp-editing');
+    applyTpLayout();
+    let bar = $('#tp-edit');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'tp-edit'; bar.className = 'surface'; $('#stream').appendChild(bar); }
+    bar.innerHTML = '<span>Drag to move. Tap one, then</span><button class="btn small" data-tpe="smaller">Smaller</button><button class="btn small" data-tpe="bigger">Bigger</button><button class="btn small" data-tpe="reset">Reset</button><button class="btn small primary" data-tpe="done">Done</button>';
+    bar.hidden = false;
+  }
+  function endTpEdit() {
+    TPE.on = false; TPE.sel = null; TPE.drag = null;
+    const pad = $('#tpad');
+    pad.classList.remove('editing');
+    document.body.classList.remove('tp-editing');
+    tpMarkSel();
+    const bar = $('#tp-edit'); if (bar) bar.hidden = true;
+    savePrefs();
+    updateTouchPad();
+    toast(cfg('touchController') === true ? 'Controller layout saved.' : 'Saved. Turn the on-screen controller on from the controller button.');
+  }
+  function tpResize(delta) {
+    if (!TPE.sel) { toast('Tap a group of buttons first.'); return; }
+    const g = $('#tpad').querySelector(`[data-g="${TPE.sel}"]`);
+    const L = { ...tpLayout() };
+    const cur = L[TPE.sel] && Number.isFinite(L[TPE.sel].x) ? L[TPE.sel] : tpPosOf(g);
+    L[TPE.sel] = { ...cur, s: clamp(Math.round(((Number(cur.s) || 1) + delta) * 100) / 100, 0.6, 1.8) };
+    prefs.client.tpLayout = L; savePrefs(); applyTpLayout();
+  }
+  {
+    const pad = $('#tpad');
+    // Capture phase: while editing, touches move groups instead of pressing buttons.
+    pad.addEventListener('pointerdown', e => {
+      if (!TPE.on) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const g = e.target.closest('[data-g]');
+      TPE.sel = g ? g.dataset.g : null;
+      tpMarkSel();
+      if (!g) return;
+      const r = g.getBoundingClientRect();
+      TPE.drag = { g, pid: e.pointerId, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2) };
+      try { g.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    }, true);
+    pad.addEventListener('pointermove', e => {
+      if (!TPE.on) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const dr = TPE.drag;
+      if (!dr || e.pointerId !== dr.pid) return;
+      const id = dr.g.dataset.g;
+      const L = { ...tpLayout() };
+      L[id] = { s: (L[id] && L[id].s) || 1, x: clamp((e.clientX - dr.dx) / innerWidth, 0.03, 0.97), y: clamp((e.clientY - dr.dy) / innerHeight, 0.05, 0.95) };
+      prefs.client.tpLayout = L;
+      applyTpLayout();
+    }, true);
+    const up = e => { if (!TPE.on) return; e.stopImmediatePropagation(); if (TPE.drag && e.pointerId === TPE.drag.pid) { TPE.drag = null; savePrefs(); } };
+    pad.addEventListener('pointerup', up, true);
+    pad.addEventListener('pointercancel', up, true);
+    document.addEventListener('click', e => {
+      const b = e.target.closest('#tp-edit [data-tpe]');
+      if (!b) return;
+      const a = b.dataset.tpe;
+      if (a === 'done') endTpEdit();
+      else if (a === 'bigger') tpResize(0.1);
+      else if (a === 'smaller') tpResize(-0.1);
+      else if (a === 'reset') { delete prefs.client.tpLayout; savePrefs(); applyTpLayout(); toast('Back to the standard layout.'); }
+    });
+  }
+
+  // ---- settings drawer: everything above
+  $('#panel').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    const draft = S.btnEdit && S.btnEdit.draft;
+    if (d.gotoTab) { S.panelSearch = ''; S.panelTab = d.gotoTab; renderPanel(); return; }
+    // look
+    if (d.lookPreset) {
+      const ch = { lookPreset: d.lookPreset === 'pc' ? undefined : d.lookPreset };
+      for (const k of LOOK_COLOURS) ch[k] = undefined;
+      setClients(ch);
+      return;
+    }
+    if (d.lookClear) { setClients({ [d.lookClear]: undefined }); return; }
+    if (d.lookReset) { setClients(Object.fromEntries(['lookPreset', ...LOOK_COLOURS, 'lookAlpha', 'lookRadius', 'iconWeight', 'iconColor', 'cursorColor'].map(k => [k, undefined]))); toast('Back to the PC\'s look.'); return; }
+    // chips: toolbar place, size, hide delay, icon style
+    if (d.set) {
+      if (d.set === 'tbDelay') setClients(d.v === 'never' ? { toolbarPin: true } : { tbDelay: d.v === 'normal' ? undefined : d.v, toolbarPin: false });
+      else if (d.set === 'toolbar') { setClients({ toolbar: d.v }); if (d.v !== 'hidden') showToolbar(); }
+      else setClients({ [d.set]: d.v });
+      return;
+    }
+    // icons
+    if (d.icFor) { S.iconPick = S.iconPick === d.icFor ? null : d.icFor; renderPanel(); return; }
+    if (d.ic != null && S.iconPick) { setIcon(S.iconPick, d.ic); return; }
+    if (d.icTxt && S.iconPick) {
+      const t = ($('#ic-txt') || {}).value || '';
+      const letters = t.trim().slice(0, 3);
+      if (!letters) { toast('Type 1 to 3 letters first.'); return; }
+      setIcon(S.iconPick, `txt:${letters}`);
+      return;
+    }
+    // toolbar
+    if (d.tbReset) { setClients({ tbOrder: undefined, tbHidden: undefined, tbIcons: undefined, tbAlign: undefined, tbSize: undefined, tbDelay: undefined, toolbar: undefined, toolbarPin: undefined }); toast('The toolbar is back to normal. Your buttons are kept.'); return; }
+    if (d.beNew) { openButtonEditor(null); return; }
+    if (d.beEdit) { openButtonEditor(d.beEdit); return; }
+    if (draft) {
+      if (d.beMod) { draft.mods = draft.mods.includes(d.beMod) ? draft.mods.filter(m => m !== d.beMod) : [...draft.mods, d.beMod]; renderPanel(); return; }
+      if (d.beKey) { S.hkBinding = S.hkBinding === 'be-key' ? null : 'be-key'; renderPanel(); return; }
+      if (d.beHk) { S.hkBinding = S.hkBinding === 'be-hk' ? null : 'be-hk'; renderPanel(); return; }
+      if (d.beKind) { readDraft(); draft.kind = d.beKind; S.hkBinding = null; renderPanel(); return; }
+      if (d.beSave) { saveButton(); return; }
+      if (d.beDel) { deleteButton(); return; }
+      if (d.beCancel) { S.btnEdit = null; S.iconPick = null; S.hkBinding = null; renderPanel(); return; }
+    }
+    // profiles
+    if (d.profUse) { if (switchProfile(d.profUse)) toast(`Profile: ${activeProfile().name}`); return; }
+    if (d.profRename) { S.profRename = S.profRename === d.profRename ? null : d.profRename; renderPanel(); const inp = $('#panel [data-prof-name]'); if (inp) { inp.focus(); inp.select(); } return; }
+    if (d.profDel) {
+      const P = profiles(), p = P.list.find(x => x.id === d.profDel);
+      if (!p || !confirm(`Delete the profile "${p.name}"? Its settings and buttons go with it.`)) return;
+      if (P.active === p.id) switchProfile('default');
+      P.list = P.list.filter(x => x.id !== p.id);
+      if (AUTO.from === p.id) AUTO.from = null;
+      savePrefs(); buildToolbar(); renderPanel();
+      return;
+    }
+    if (d.profNew) {
+      const name = (($('#prof-new') || {}).value || '').trim();
+      if (!name) { toast('Type a name for the new profile.'); return; }
+      const p = newProfile(name);
+      switchProfile(p.id);
+      toast(`Made "${p.name}". Changes now save to it.`);
+      return;
+    }
+    if (d.profAppAdd) { addAppToProfile(($('#prof-app') || {}).value); return; }
+    if (d.profAppFront) { addAppToProfile(S.front); return; }
+    if (d.profAppDel) { const cur = activeProfile(); cur.apps = (cur.apps || []).filter(a => a !== d.profAppDel); savePrefs(); renderPanel(); return; }
+    if (d.profShare) {
+      const code = profileCode(activeProfile());
+      const box = $('#prof-code');
+      const shown = () => { if (box) { box.value = code; box.focus(); box.select(); } toast('Code below. Copy it and send it.'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(() => toast('Profile code copied. Send it to a friend; they paste it in their Profiles tab.'), shown);
+      else shown();
+      return;
+    }
+    if (d.profImport) {
+      const got = profileFromCode(($('#prof-code') || {}).value);
+      if (!got) { toast('That isn\'t a profile code.', 'error'); return; }
+      let name = got.name, n = 2;
+      while (profileList().some(p => p.name === name)) name = `${got.name} ${n++}`.slice(0, 24);
+      newProfile(name, { client: got.client, quality: got.quality, apps: got.apps.filter(a => !profileList().some(p => (p.apps || []).some(x => exeKey(x) === exeKey(a)))) });
+      buildToolbar(); renderPanel();
+      toast(`Added the profile "${name}". Use it from the list.`);
+      return;
+    }
+    // on-screen controller
+    if (d.tpEdit) { startTpEdit(); return; }
+    if (d.tpReset) { setClients({ tpLayout: undefined, tpScale: undefined, tpAlpha: undefined }); toast('Back to the standard layout.'); }
+  });
+
+  $('#panel').addEventListener('change', e => {
+    const t = e.target;
+    if (t.id === 'prof-pick') { if (switchProfile(t.value)) toast(`Profile: ${activeProfile().name}`); return; }
+    if (t.dataset.tbShow) {
+      const id = t.dataset.tbShow;
+      const hidden = listOf('tbHidden').filter(x => x !== id);
+      if (!t.checked) hidden.push(id);
+      setClients({ tbHidden: hidden.length ? hidden : undefined });
+      return;
+    }
+    if (t.dataset.profAuto) { profiles().auto = t.checked; savePrefs(); if (!t.checked) { AUTO.from = null; clearTimeout(AUTO.timer); } return; }
+    if (t.dataset.profName) {
+      const p = profiles().list.find(x => x.id === t.dataset.profName);
+      const name = t.value.trim().slice(0, 24);
+      if (p && name) p.name = name;
+      S.profRename = null;
+      savePrefs(); buildToolbar(); renderPanel();
+      return;
+    }
+    if (t.dataset.look) {
+      prefs.client[t.dataset.look] = t.value;
+      if (LOOK_COLOURS.includes(t.dataset.look) && (cfg('lookPreset') || 'pc') === 'pc') prefs.client.lookPreset = 'custom';
+      setClients({});
+      return;
+    }
+    if (t.dataset.beRedraw) renderPanel();
+  });
+  // Live previews while a colour or slider moves.
+  $('#panel').addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.look) {
+      prefs.client[t.dataset.look] = t.value;
+      if (LOOK_COLOURS.includes(t.dataset.look) && (cfg('lookPreset') || 'pc') === 'pc') prefs.client.lookPreset = 'custom';
+      applyLook();
+      return;
+    }
+    const k = t.dataset.key;
+    if (!k || t.type !== 'range') return;
+    const st = document.documentElement.style;
+    if (k === 'client.lookAlpha') st.setProperty('--ov-alpha', `${t.value}%`);
+    else if (k === 'client.lookRadius') st.setProperty('--radius', `${t.value}px`);
+    else if (k === 'client.tpAlpha' || k === 'client.tpScale') { prefs.client[k.slice(7)] = Number(t.value); applyTpLayout(); }
+  });
+  // Enter in the small text boxes does the button next to them.
+  $('#panel').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
+    const next = { 'prof-new': '[data-prof-new]', 'prof-app': '[data-prof-app-add]', 'prof-code': '[data-prof-import]', 'ic-txt': '[data-ic-txt]' }[e.target.id];
+    if (next) { e.preventDefault(); const b = $(`#panel ${next}`); if (b) b.click(); return; }
+    if (e.target.dataset.profName) { e.preventDefault(); e.target.blur(); }
+  });
+
+  // Drag a toolbar row by its dots to move it.
+  const DRAG = { id: null, pid: null, target: null, after: false };
+  $('#panel').addEventListener('pointerdown', e => {
+    const g = e.target.closest('.tbi .grip');
+    if (!g) return;
+    e.preventDefault();
+    const row = g.closest('.tbi');
+    Object.assign(DRAG, { id: row.dataset.tbi, pid: e.pointerId, target: null, after: false });
+    row.classList.add('dragging');
+    try { g.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  });
+  $('#panel').addEventListener('pointermove', e => {
+    if (DRAG.id == null || e.pointerId !== DRAG.pid) return;
+    const rows = [...document.querySelectorAll('#panel .tbi')];
+    rows.forEach(r => r.classList.remove('drop-before', 'drop-after'));
+    let target = null, after = false;
+    for (const r of rows) {
+      const rc = r.getBoundingClientRect();
+      target = r;
+      if (e.clientY < rc.top + rc.height / 2) { after = false; break; }
+      after = true;
+    }
+    DRAG.target = target && target.dataset.tbi !== DRAG.id ? target.dataset.tbi : null;
+    DRAG.after = after;
+    if (DRAG.target) target.classList.add(after ? 'drop-after' : 'drop-before');
+    const body = $('#panel .panel-body'), br = body.getBoundingClientRect();
+    if (e.clientY < br.top + 32) body.scrollTop -= 10; else if (e.clientY > br.bottom - 32) body.scrollTop += 10;
+  });
+  const dragEnd = e => {
+    if (DRAG.id == null || e.pointerId !== DRAG.pid) return;
+    const { id, target, after } = DRAG;
+    DRAG.id = null;
+    if (!target) { renderPanel(); return; }
+    const order = tbOrder().filter(x => x !== id);
+    order.splice(order.indexOf(target) + (after ? 1 : 0), 0, id);
+    setClients({ tbOrder: order });
+  };
+  $('#panel').addEventListener('pointerup', dragEnd);
+  $('#panel').addEventListener('pointercancel', dragEnd);
+
   function buildToolbar() {
-    const tb = $('#toolbar');
-    const name = (S.welcome && S.welcome.appName) || 'Beam Remote';
-    const sound = cfg('sound') !== false;
-    const locked = cfg('mouseMode') === 'relative';
-    const fs = !!document.fullscreenElement;
-    const statsOn = cfg('stats') !== 'off';
-    tb.innerHTML = `
-      <div class="tb-name"><img src="icon.png" alt=""><span>${esc(name)}</span>${S.control ? '' : '<em class="badge">View only</em>'}</div>
-      <div class="tb-sep"></div>
-      <div class="tb-stats"></div>
-      <div class="tb-sep"></div>
-      <button class="tb-btn" data-act="quality" title="Quality">${icon('gauge')}</button>
-      ${S.displays.length > 1 ? `<button class="tb-btn" data-act="display" title="Switch screen">${icon('monitor')}</button>` : ''}
-      ${isTouch ? `<button class="tb-btn" data-act="keyboard" title="Keyboard">${icon('keyboard')}</button>` : ''}
-      <button class="tb-btn" data-act="keys" title="Special keys">${icon('command')}</button>
-      ${S.controllers && S.controllers.allowed && S.control ? `<button class="tb-btn ${[...PADS.values()].some(p => p.player) ? 'on' : ''}" data-act="pads" title="Controllers">${icon('gamepad')}</button>` : ''}
-      ${S.cover && S.cover.allow ? `<button class="tb-btn ${S.cover.mode !== 'normal' && !S.cover.peek ? 'on' : ''}" data-act="cover" title="What this PC's monitor shows">${icon('eyeoff')}</button>` : ''}
-      <button class="tb-btn" data-act="clipboard" title="Clipboard and typing">${icon('clipboard')}</button>
-      ${isTouch ? '' : `<button class="tb-btn ${locked ? 'on' : ''}" data-act="mouse" title="${locked ? 'Mouse locked for games (click to unlock)' : 'Lock mouse for games'}">${icon(locked ? 'lock' : 'mouse')}</button>`}
-      <button class="tb-btn ${sound ? '' : 'on'}" data-act="sound" title="Sound and volume">${icon(sound ? 'volume' : 'mute')}</button>
-      <button class="tb-btn ${REC.rec ? 'rec' : ''}" data-act="capture" title="${REC.rec ? 'Recording: stop it here' : 'Screenshot, record a clip, picture-in-picture'}">${icon(REC.rec ? 'rec' : 'camera')}</button>
-      <button class="tb-btn ${statsOn ? 'on' : ''}" data-act="stats" title="Stats overlay (Ctrl+Alt+Shift+S)">${icon('activity')}</button>
-      <button class="tb-btn" data-act="fullscreen" title="Full screen (Ctrl+Alt+Shift+F)">${icon(fs ? 'shrink' : 'expand')}</button>
-      ${S.control ? `<button class="tb-btn" data-act="pcpower" title="Restart or sleep this PC">${icon('restart')}</button>` : ''}
-      <button class="tb-btn" data-act="settings" title="Settings">${icon('sliders')}</button>
-      <button class="tb-btn ${pinned() ? 'on' : ''}" data-act="pin" title="${pinned() ? 'Toolbar kept open (click to let it hide)' : 'Keep the toolbar open'}">${icon('pin')}</button>
-      <div class="tb-sep"></div>
-      <button class="tb-btn danger" data-act="power" title="Disconnect">${icon('power')}</button>`;
+    const out = [];
+    for (const html of tbOrder().map(tbItemHtml)) {
+      if (!html) continue;
+      const sep = html.startsWith('<div class="tb-sep"');
+      if (sep && (!out.length || out[out.length - 1].startsWith('<div class="tb-sep"'))) continue; // no doubled dividers
+      out.push(html);
+    }
+    while (out.length && out[out.length - 1].startsWith('<div class="tb-sep"')) out.pop();
+    $('#toolbar').innerHTML = out.join('');
     renderToolbarStats();
   }
 
   $('#toolbar').addEventListener('click', e => {
-    const b = e.target.closest('[data-act]');
+    const b = e.target.closest('[data-act], [data-btn]');
     if (!b) return;
-    const act = b.dataset.act;
     b.blur(); // so Space / Enter keep going to the PC
-    if (['quality', 'display', 'keys', 'clipboard', 'power', 'pcpower', 'cover', 'pads', 'sound', 'capture'].includes(act)) return togglePop(act, b);
+    if (b.dataset.btn) { closePop(); runButton(b.dataset.btn); return; }
+    const act = b.dataset.act;
+    if (TB_POP.includes(act)) return togglePop(act, b);
     closePop();
     if (act === 'keyboard') { kbd.focus(); resetKbd(); }
-    if (act === 'mouse') { setClient('mouseMode', cfg('mouseMode') === 'relative' ? 'absolute' : 'relative'); if (cfg('mouseMode') === 'relative') toast('Click the picture to lock the mouse. Press Esc to release it.'); else if (document.pointerLockElement) document.exitPointerLock(); }
+    if (act === 'mouse') toggleMouseLock();
     if (act === 'stats') cycleStats();
     if (act === 'fullscreen') toggleFullscreen();
     if (act === 'settings') openPanel();
@@ -1804,7 +2715,11 @@
 
   function pinned() { return cfg('toolbarPin') === true && cfg('toolbar') !== 'hidden'; }
   // Room a pinned toolbar takes from the picture: its height plus the gaps around it.
-  function pinnedSpace() { return pinned() ? ($('#toolbar').offsetHeight || 42) + 16 : 0; }
+  function pinnedSpace() {
+    if (!pinned()) return 0;
+    const tb = $('#toolbar');
+    return ((['left', 'right'].includes(toolbarAt()) ? tb.offsetWidth : tb.offsetHeight) || 42) + 16;
+  }
   function applyPin() {
     const tb = $('#toolbar');
     tb.classList.toggle('pinned', pinned());
@@ -1813,9 +2728,9 @@
   }
   // Called on every mouse move over the picture.
   function nearToolbar(x, y) {
-    const at = cfg('toolbar');
+    const at = toolbarAt();
     if (at === 'hidden' || pinned()) return;
-    const fromEdge = at === 'bottom' ? innerHeight - 1 - y : y;
+    const fromEdge = at === 'bottom' ? innerHeight - 1 - y : at === 'left' ? x : at === 'right' ? innerWidth - 1 - x : y;
     if (fromEdge <= 8) showToolbar();
     const near = fromEdge < 110;
     if (near !== edgeEl.classList.contains('near')) edgeEl.classList.toggle('near', near);
@@ -1832,7 +2747,7 @@
     tb.classList.add('show');
     $('#edge').classList.add('off');
     clearTimeout(S.tbTimer);
-    if (!pinned()) S.tbTimer = setTimeout(hideToolbar, ms);
+    if (!pinned()) S.tbTimer = setTimeout(hideToolbar, ms * ({ quick: 0.5, slow: 2.5 }[cfg('tbDelay')] || 1));
   }
   function hideToolbar() {
     if (pinned()) return;
@@ -2335,13 +3250,24 @@
           : '<p class="pop-note">Sleeping or restarting this PC from here is turned off in the app on the PC (Power & sign-in).</p>'}`;
     } else if (kind === 'sleep') {
       html = sleepHtml();
+    } else if (kind === 'profiles') {
+      const P = profiles();
+      html = '<h4>Profile</h4>' + P.list.map(p => `<button class="menu-item ${p.id === P.active ? 'active' : ''}" data-prof-use="${esc(p.id)}"><span>${esc(p.name)}</span>${p.apps && p.apps.length ? `<small>${esc(p.apps.slice(0, 2).join(', '))}${p.apps.length > 2 ? '…' : ''}</small>` : ''}</button>`).join('')
+        + '<button class="menu-item" data-open="profiles"><span>Manage profiles…</span></button>';
     }
     pop.innerHTML = html;
     pop.hidden = false;
     const r = btn.getBoundingClientRect();
     const w = pop.offsetWidth, h = pop.offsetHeight;
-    const left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8);
-    const top = cfg('toolbar') === 'bottom' ? Math.max(8, r.top - h - 10) : Math.min(innerHeight - h - 8, r.bottom + 10);
+    const at = toolbarAt();
+    let left, top;
+    if (at === 'left' || at === 'right') {
+      top = clamp(r.top + r.height / 2 - h / 2, 8, Math.max(8, innerHeight - h - 8));
+      left = at === 'left' ? Math.min(innerWidth - w - 8, r.right + 10) : Math.max(8, r.left - w - 10);
+    } else {
+      left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8);
+      top = at === 'bottom' ? Math.max(8, r.top - h - 10) : Math.min(innerHeight - h - 8, r.bottom + 10);
+    }
     pop.style.left = `${left}px`;
     pop.style.top = `${top}px`;
     clearTimeout(S.tbTimer);
@@ -2399,6 +3325,7 @@
     else if (d.power === 'restart') { closePop(); confirmRestart(); }
     else if (d.power === 'sleep') { closePop(); togglePop('sleep', $('#toolbar [data-act="pcpower"]') || b); }
     else if (d.fix) { closePop(); runFix(d.fix); }
+    else if (d.profUse) { closePop(); if (switchProfile(d.profUse)) toast(`Profile: ${activeProfile().name}`); }
     else if (d.pc === 'stream') { closePop(); toast('Restarting the stream…'); send({ t: 'recapture' }); restartTransport('manual'); }
     else if (d.pc === 'app') {
       closePop();
@@ -2436,14 +3363,15 @@
 
   // ------------------------------------------------------------ settings drawer
   const TABS = [
-    ['stream', 'Stream'], ['controls', 'Controls'], ['controller', 'Controller'], ['display', 'Picture'], ['overlay', 'Overlay'], ['about', 'About'],
+    ['stream', 'Stream'], ['controls', 'Controls'], ['controller', 'Controller'], ['display', 'Picture'], ['look', 'Look'], ['toolbar', 'Toolbar'], ['profiles', 'Profiles'], ['about', 'About'],
   ];
   const TAB_KEYS = {
     stream: ['client.latency', 'stream.resolution', 'stream.fps', 'stream.bitrateKbps', 'stream.codec', 'stream.audio', 'stream.audioQuality', 'stream.contentHint', 'stream.degradation', 'client.autoQuality'],
     controls: ['client.mouseMode', 'client.touchMode', 'client.localCursor', 'client.scrollSpeed', 'client.invertScroll', 'client.clipboardSync', 'client.controllerVibration', 'client.touchController'],
     controller: ['client.keyController', 'client.keyControllerMouse', 'client.keyControllerSens', 'client.keyControllerBoost', 'client.keyControllerInvert', 'client.keyControllerPass'],
-    display: ['client.scaleMode', 'client.smoothing', 'client.toolbar', 'client.sound', 'client.volume', 'client.nightMode', 'client.lowAway', 'client.lowIdle', 'client.pauseHidden', 'client.pauseIdle'],
+    display: ['client.scaleMode', 'client.smoothing', 'client.sound', 'client.volume', 'client.nightMode', 'client.lowAway', 'client.lowIdle', 'client.pauseHidden', 'client.pauseIdle'],
     overlay: ['client.stats', 'client.statsPosition'],
+    toolbar: ['client.toolbar'],
   };
 
   function openPanel(tab) {
@@ -2452,7 +3380,7 @@
     renderPanel();
     clearTimeout(S.tbTimer);
   }
-  function closePanel() { $('#panel').hidden = true; S.panelSearch = ''; S.kcBinding = null; S.hkBinding = null; showToolbar(1500); }
+  function closePanel() { $('#panel').hidden = true; S.panelSearch = ''; S.kcBinding = null; S.hkBinding = null; S.btnEdit = null; S.iconPick = null; S.profRename = null; showToolbar(1500); }
 
   // Bitrate slider is logarithmic: fine steps at the low end, big steps at the top.
   const BMIN = 300, BMAX = 150000;
@@ -2491,8 +3419,12 @@
   }
 
   function renderPanel() {
+    if (S.btnEdit) readDraft();
     const p = $('#panel');
+    if (S.panelTab === 'overlay') S.panelTab = 'look';
     const tab = S.panelTab;
+    const oldBody = p.querySelector('.panel-body');
+    const keepScroll = oldBody && S.renderedTab === tab && !S.panelSearch ? oldBody.scrollTop : 0;
     let body = '';
     if (tab === 'stream') {
       const cur = S.stream;
@@ -2509,6 +3441,7 @@
         <p class="help">Off: changes last for this session and are remembered on this device only.</p></div>`;
     } else if (tab === 'controls') {
       body += TAB_KEYS.controls.map(settingHtml).join('');
+      body += tpLayoutHtml();
       body += `<div class="setting"><label class="switch"><span>Use ⌘ Command as Ctrl (Mac keyboards)</span><input type="checkbox" data-key="client.metaAsCtrl" ${cfg('metaAsCtrl') ? 'checked' : ''}></label></div>`;
       body += hotkeysHtml();
       body += `<div class="setting"><label class="title">Shortcuts</label><div class="kv">
@@ -2523,8 +3456,12 @@
       body += `<div class="setting"><label class="title">Adjustments</label><div class="chips">${PIC_PRESETS.map(([name, v]) => `<button class="chip-btn ${picPresetActive(v) ? 'active' : ''}" data-pic-preset="${esc(name)}">${esc(name)}</button>`).join('')}</div>
         <p class="help">Changes only how this device shows the picture. The PC and the stream are not affected.</p></div>`;
       body += PIC_KEYS.map(k => settingHtml(`client.${k}`)).join('');
-    } else if (tab === 'overlay') {
-      body += TAB_KEYS.overlay.map(settingHtml).join('');
+    } else if (tab === 'look') {
+      body += lookTabHtml();
+    } else if (tab === 'toolbar') {
+      body += toolbarTabHtml();
+    } else if (tab === 'profiles') {
+      body += profilesTabHtml();
     } else if (tab === 'about') {
       const s = S.stats;
       body += `<div class="setting"><div class="kv">
@@ -2541,17 +3478,21 @@
         <p class="help">Clears quality, controls and overlay choices saved in this browser. The PC's own settings are not changed.</p></div>`;
     }
     const q = S.panelSearch || '';
-    p.innerHTML = `<div class="panel-head"><h3>Settings</h3><button class="tb-btn" data-close="1" title="Close">${icon('x')}</button></div>
+    const P = profileList().length > 1 ? profiles() : null;
+    const pick = P ? `<select class="prof-pick" id="prof-pick" title="Profile in use: changes save to it" aria-label="Profile">${P.list.map(x => `<option value="${esc(x.id)}" ${x.id === P.active ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : '';
+    p.innerHTML = `<div class="panel-head"><h3>Settings</h3>${pick}<button class="tb-btn" data-close="1" title="Close">${icon('x')}</button></div>
       <div class="panel-search"><input id="panel-search" type="search" placeholder="Search settings" value="${esc(q)}" spellcheck="false" autocomplete="off" aria-label="Search settings"></div>
       <div class="tabs" ${q ? 'hidden' : ''}>${TABS.map(([id, label]) => `<button class="tab ${id === tab ? 'active' : ''}" data-tab="${id}">${label}</button>`).join('')}</div>
       <div class="panel-body">${q ? panelSearchBody(q) : body}</div>`;
+    S.renderedTab = q ? null : tab;
+    if (keepScroll) p.querySelector('.panel-body').scrollTop = keepScroll;
   }
 
   // Every setting from every tab whose name or description matches all the words typed.
   const PANEL_SYNONYMS = { keybind: ['keyboard'], keybinds: ['keyboard'], bind: ['keyboard'], remap: ['keyboard'], gta: ['controller'], joystick: ['controller'], aim: ['mouse'], lag: ['latency'], delay: ['latency'], gamepad: ['controller'], xbox: ['controller'], vibrate: ['vibration'], rumble: ['vibration'], audio: ['sound'], mute: ['sound'], fps: ['frame rate'], filter: ['brightness', 'contrast', 'saturation', 'hue', 'warmth', 'sharpness'], colour: ['color', 'saturation', 'hue'], color: ['saturation', 'hue'], blurry: ['sharpness', 'quality', 'bitrate'], mouse: ['mouse', 'cursor'], hevc: ['codec'], h264: ['codec'], wifi: ['latency', 'connection'] };
   function panelSearchBody(q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const keys = [...TAB_KEYS.stream, ...TAB_KEYS.controls, ...TAB_KEYS.controller, ...TAB_KEYS.display, ...PIC_KEYS.map(k => `client.${k}`), ...TAB_KEYS.overlay].filter((k, i, a) => a.indexOf(k) === i);
+    const keys = [...TAB_KEYS.stream, ...TAB_KEYS.controls, ...TAB_KEYS.controller, ...TAB_KEYS.display, ...PIC_KEYS.map(k => `client.${k}`), ...TAB_KEYS.overlay, ...TAB_KEYS.toolbar].filter((k, i, a) => a.indexOf(k) === i);
     const matches = keys.filter(k => {
       const r = S.schema[k];
       if (!r) return false;
@@ -2565,6 +3506,15 @@
         ${[['auto', 'Auto (best available)'], ['webrtc', 'WebRTC (direct, lowest latency)'], ['websocket', 'WebSocket (works through any tunnel)']].map(([v, l]) => `<option value="${v}" ${v === t ? 'selected' : ''}>${l}</option>`).join('')}
         </select></div>`;
     }
+    // The newer tabs aren't single settings: offer the tab itself.
+    const TAB_HITS = [
+      ['look', 'Look', 'Theme, colours, opacity, corners, icon style, cursor', 'look theme themes colour colours color colors dark light accent icon icons opacity transparent see through corner corners round cursor style skin'],
+      ['toolbar', 'Toolbar', 'Where it sits, size, which buttons, their order and icons, your own buttons', 'toolbar bar position left right top bottom size icon icons button buttons custom macro macros shortcut shortcuts order hide hidden move'],
+      ['profiles', 'Profiles', 'Setups per game that switch by themselves; share them as codes', 'profile profiles game games switch auto automatic share code preset setup'],
+      ...(isTouch ? [['controls', 'On-screen controller layout', 'Move, resize and fade the on-screen controller', 'controller layout move resize touch phone opacity buttons']] : []),
+    ];
+    const tabs = TAB_HITS.filter(([, , , hay]) => words.every(w => hay.includes(w)));
+    html = tabs.map(([id, label, note]) => `<button class="menu-item" data-goto-tab="${id}" style="margin-top:6px"><span>${esc(label)}</span><small>${esc(note)}</small></button>`).join('') + html;
     return html || `<p class="help" style="margin-top:12px">Nothing matches “${esc(q)}”.</p>`;
   }
 
@@ -2572,7 +3522,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.close) return closePanel();
-    if (b.dataset.tab) { S.kcBinding = null; S.hkBinding = null; S.panelTab = b.dataset.tab; return renderPanel(); }
+    if (b.dataset.tab) { S.kcBinding = null; S.hkBinding = null; S.btnEdit = null; S.iconPick = null; S.profRename = null; S.panelTab = b.dataset.tab; return renderPanel(); }
     if (b.dataset.bind) {
       if (performance.now() < (S.kcSwallowClick || 0)) { S.kcSwallowClick = 0; return; } // the click that picked a mouse button
       S.kcBinding = S.kcBinding === b.dataset.bind ? null : b.dataset.bind;
@@ -2594,6 +3544,7 @@
       return;
     }
     if (b.dataset.local === 'reset') {
+      if ((profileList().length > 1 || buttons().length) && !confirm('Reset everything on this device, including its profiles and buttons?')) return;
       prefs = { client: {} }; savePrefs();
       applyClientSettings(); buildToolbar(); renderPanel();
       toast('This device\'s settings were reset.');
@@ -2612,7 +3563,7 @@
       return;
     }
     if (t.dataset.log) { const out = $('#br-out'); if (out) out.textContent = `${mbps(fromSlider(+t.value))} Mbps`; }
-    else if (t.type === 'range') { const out = t.closest('.setting').querySelector('output'); if (out) out.textContent = t.value; }
+    else if (t.type === 'range') { const out = t.closest('.setting').querySelector('output'); if (out) out.textContent = t.value + (out.dataset.unit || ''); }
     // Picture sliders preview live while dragging.
     if (t.dataset.key && t.dataset.key.startsWith('client.pic')) applyPicture({ [t.dataset.key.slice(7)]: Number(t.value) });
   });
@@ -2760,7 +3711,7 @@
 
   function updateTouchPad() {
     const want = isTouch && cfg('touchController') === true && padsAllowed();
-    tpad.hidden = !want;
+    tpad.hidden = !want && !TPE.on;
     if (want && !PADS.has(TOUCH_PAD)) { padAdd(TOUCH_PAD, 'On-screen controller'); padFast = null; pollPads(); }
     if (!want && PADS.has(TOUCH_PAD)) { padSend(TOUCH_PAD, NEUTRAL, true); padRemove(TOUCH_PAD); }
   }

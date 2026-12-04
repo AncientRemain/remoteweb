@@ -6,6 +6,7 @@ const listen = ch => fn => ipcRenderer.on(`beam:${ch}`, (_e, data) => fn(data));
 contextBridge.exposeInMainWorld('beam', {
   getState: call('getState'),
   updateConfig: call('updateConfig'),
+  launchPick: call('launchPick'),
   resetConfig: call('resetConfig'),
   setPassword: call('setPassword'),
   totpStart: call('totpStart'),

@@ -3,6 +3,7 @@
 // edited by hand; bad or missing values fall back to the defaults below.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const RESOLUTIONS = ['native', '2160p', '1440p', '1080p', '900p', '720p', '540p', '480p', '360p'];
 const FPS = [10, 15, 24, 30, 45, 60, 75, 90, 120, 144, 165, 240];
@@ -43,6 +44,8 @@ const DEFAULTS = {
     keyframeSeconds: 30,
     hardwareEncoding: 'prefer-hardware',
   },
+  // Apps the stream page's custom buttons may open on this PC (Browser controls, Apps for buttons).
+  launchApps: [],
   presets: [
     { name: 'Ultra', resolution: 'native', fps: 60, bitrateKbps: 40000 },
     { name: 'High', resolution: '1080p', fps: 60, bitrateKbps: 20000 },
@@ -183,7 +186,7 @@ const SCHEMA = {
   'client.smoothing': { type: 'bool', label: 'Smooth scaling' },
   'client.latency': { ...enumOf(['lowest', 'balanced', 'smooth'], ['Lowest latency', 'Balanced', 'Smoothest']), label: 'Latency mode', help: 'Lowest latency shows each frame the moment it arrives and keeps sound buffers tiny: best for games and quick mouse work. Balanced and Smoothest add a small buffer that hides stutter on unsteady connections (school or mobile networks).' },
   'client.clipboardSync': { type: 'bool', label: 'Share clipboard text' },
-  'client.toolbar': { ...enumOf(['top', 'bottom', 'hidden'], ['Top', 'Bottom', 'Hidden (hotkey only)']), label: 'Toolbar position', help: 'Ctrl + Alt + Shift + M always opens the menu.' },
+  'client.toolbar': { ...enumOf(['top', 'bottom', 'left', 'right', 'hidden'], ['Top', 'Bottom', 'Left', 'Right', 'Hidden (hotkey only)']), label: 'Toolbar position', help: 'Ctrl + Alt + Shift + M always opens the menu.' },
   'client.sound': { type: 'bool', label: 'Play sound' },
   'client.pauseHidden': { type: 'bool', label: 'Pause the picture when the tab is hidden', help: 'Saves data and battery while you look at something else. Sound keeps playing, and the picture is back the moment you return.' },
   'client.pauseIdle': { type: 'enumInt', values: [0, 5, 10, 15, 30, 60], labels: ['Never', 'After 5 minutes', 'After 10 minutes', 'After 15 minutes', 'After 30 minutes', 'After 1 hour'], label: 'Pause the picture when not in use', help: 'With no mouse, keyboard, touch or controller input for that long. Any input brings it back at once.' },
@@ -275,6 +278,24 @@ function cleanIce(list) {
   return out;
 }
 
+// Only files the owner picked; each keeps a stable id the stream page refers to.
+function cleanLaunchApps(list) {
+  if (!Array.isArray(list)) return undefined;
+  const out = [];
+  const seen = new Set();
+  for (const a of list.slice(0, 24)) {
+    if (!a || typeof a.path !== 'string' || !a.path.trim() || a.path.length > 400) continue;
+    let id = typeof a.id === 'string' && /^[a-z0-9]{4,24}$/.test(a.id) ? a.id : crypto.randomBytes(5).toString('hex');
+    if (seen.has(id)) id = crypto.randomBytes(5).toString('hex');
+    seen.add(id);
+    const file = a.path.trim();
+    const given = typeof a.name === 'string' ? a.name.trim() : '';
+    const name = (given || path.basename(file).replace(/\.(exe|lnk|url|bat|cmd)$/i, '').trim()).slice(0, 40) || 'App';
+    out.push({ id, name, path: file });
+  }
+  return out;
+}
+
 function cleanPresets(list) {
   if (!Array.isArray(list)) return undefined;
   const out = [];
@@ -319,6 +340,11 @@ function normalize(raw) {
     else c = check(rule, v);
     if (c === undefined) problems.push(`"${p}" had an unusable value and was reset to the default.`);
     else set(cfg, p, c);
+  }
+  if (src.launchApps !== undefined) {
+    const la = cleanLaunchApps(src.launchApps);
+    if (la) cfg.launchApps = la;
+    else problems.push('"launchApps" was not a list; it was emptied.');
   }
   if (src.presets !== undefined) {
     const pr = cleanPresets(src.presets);
@@ -380,6 +406,11 @@ class ConfigStore {
         if (pr && pr.length) { this.cfg.presets = pr; changed.push(p); }
         continue;
       }
+      if (p === 'launchApps') {
+        const la = cleanLaunchApps(v);
+        if (la && JSON.stringify(la) !== JSON.stringify(this.cfg.launchApps)) { this.cfg.launchApps = la; changed.push(p); }
+        continue;
+      }
       const rule = SCHEMA[p];
       if (!rule) continue;
       const c = p === 'network.iceServers' ? cleanIce(typeof v === 'string' ? safeJson(v) : v) : check(rule, v);
@@ -390,7 +421,7 @@ class ConfigStore {
     return changed;
   }
 
-  reset() { this.cfg = clone(DEFAULTS); this.save(); this.emit(Object.keys(SCHEMA).concat('presets')); }
+  reset() { this.cfg = clone(DEFAULTS); this.save(); this.emit(Object.keys(SCHEMA).concat('presets', 'launchApps')); }
 
   // Picks up hand edits to config.json while the app runs.
   watch() {
@@ -413,6 +444,7 @@ class ConfigStore {
           if (JSON.stringify(this.cfg) !== before) {
             const changed = Object.keys(SCHEMA).filter(p => JSON.stringify(get(prev, p)) !== JSON.stringify(get(this.cfg, p)));
             if (JSON.stringify(prev.presets) !== JSON.stringify(this.cfg.presets)) changed.push('presets');
+            if (JSON.stringify(prev.launchApps) !== JSON.stringify(this.cfg.launchApps)) changed.push('launchApps');
             this.emit(changed, true);
           }
         }, 300);
@@ -429,4 +461,4 @@ function safeJson(s) { try { return JSON.parse(s); } catch { return undefined; }
 // Height limit for a resolution name (0 = native).
 function maxHeight(res) { return res === 'native' ? 0 : parseInt(res, 10) || 0; }
 
-module.exports = { ConfigStore, DEFAULTS, SCHEMA, RESOLUTIONS, FPS, normalize, maxHeight, get, set, migrate };
+module.exports = { ConfigStore, DEFAULTS, SCHEMA, RESOLUTIONS, FPS, normalize, maxHeight, get, set, migrate, cleanLaunchApps };

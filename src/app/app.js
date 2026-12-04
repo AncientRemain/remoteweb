@@ -742,7 +742,14 @@
       ${section('Picture adjustments', 'Starting values. Each device can change them in its own settings (Picture), with presets. The viewing browser does this, so it costs this PC and the stream nothing.', fields(['client.picBrightness', 'client.picContrast', 'client.picSaturation', 'client.picHue', 'client.picWarmth', 'client.picSharpen']))}
       ${section('Picture and sound', '', fields(['client.latency', 'client.scaleMode', 'client.smoothing', 'client.sound', 'client.volume', 'client.nightMode', 'client.autoQuality', 'client.lowAway', 'client.lowIdle', 'client.pauseHidden', 'client.pauseIdle']))}
       ${section('Overlay and toolbar', '', fields(['client.stats', 'client.statsPosition', 'client.toolbar']))}
+      ${section('Apps for buttons', 'On the stream page, each device can make its own toolbar buttons and shortcuts. A button can open an app on this PC, but only one on this list.', `<div class="card rows" id="launch-box">${launchRowsHtml()}</div><div class="row" style="margin-top:12px"><button class="btn" data-action="launch-add">${icon('plus')}Add an app…</button></div>`)}
       ${section('Keyboard shortcuts', '', `<div class="card rows kv">${sc.map(([k, v]) => `<div><span class="key"><code>${k}</code></span><span>${v}</span></div>`).join('')}</div>`)}`;
+  }
+
+  function launchRowsHtml() {
+    const list = (ST.config && ST.config.launchApps) || [];
+    if (!list.length) return '<div class="statusline"><span class="dot"></span><span class="label">None yet</span><span class="msg">Add games, Discord, Spotify… Shortcuts from the Start menu work too.</span></div>';
+    return list.map(a => `<div class="statusline"><span class="dot live"></span><span class="label">${esc(a.name)}</span><span class="msg" title="${esc(a.path)}">${esc(a.path)}</span><button class="btn small ghost" data-action="launch-remove" data-id="${esc(a.id)}">Remove</button></div>`).join('');
   }
 
   // ------------------------------------------------------------ Appearance
@@ -1569,6 +1576,22 @@
       case 'totp-off': if (confirm('Turn off two-step sign-in?')) { await beam.totpDisable(); toast('Two-step sign-in is off'); } break;
       case 'signout-all': if (confirm('Sign out every device? They will need the password again.')) { await beam.signOutAll(); toast('All devices signed out', 'ok'); } break;
       case 'open-path': beam.openPath(b.dataset.which); break;
+      case 'launch-add': {
+        const picked = await beam.launchPick();
+        if (!picked) break;
+        const list = (ST.config.launchApps || []).slice();
+        if (list.some(a => a.path.toLowerCase() === picked.path.toLowerCase())) { toast(`${picked.name} is already on the list.`); break; }
+        if (list.length >= 24) { toast('The list holds up to 24 apps.', 'error'); break; }
+        list.push(picked);
+        await beam.updateConfig({ launchApps: list });
+        toast(`${picked.name} added. Devices can now make buttons that open it.`, 'ok');
+        break;
+      }
+      case 'launch-remove': {
+        const list = (ST.config.launchApps || []).filter(a => a.id !== b.dataset.id);
+        await beam.updateConfig({ launchApps: list });
+        break;
+      }
       case 'export': if (await beam.exportConfig()) toast('Settings exported', 'ok'); break;
       case 'import': {
         const r = await beam.importConfig();

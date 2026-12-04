@@ -4,7 +4,7 @@ Stream your whole Windows PC to any web browser (phone, tablet, laptop, another 
 
 ## Install
 
-Run **`Beam-Remote-Setup-1.10.4.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
+Run **`Beam-Remote-Setup-1.11.0.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
 
 Windows may say "Windows protected your PC" because the app isn't code-signed. Click **More info → Run anyway**.
 
@@ -72,7 +72,7 @@ Picture and sound are sent as separate streams, so the browser never delays the 
 
 ## Using it in the browser
 
-- **Toolbar**: hover or tap the tab at the top of the picture, push the mouse against the top edge, or press `Ctrl + Alt + Shift + M` (on touch screens a three-finger tap works too). It stays open while the mouse is near it, and the **pin** button keeps it open for good (the picture moves down to make room). It has:
+- **Toolbar**: hover or tap the tab at the edge of the picture (the top unless you moved it), push the mouse against that edge, or press `Ctrl + Alt + Shift + M` (on touch screens a three-finger tap works too). It stays open while the mouse is near it, and the **pin** button keeps it open for good (the picture moves to make room). Each device can move it, rearrange it and add its own buttons (see "Make the stream page your own"). It has:
   - quality presets and screen switching
   - special keys (Windows key, Alt+Tab, Task Manager, arrow pad)
   - clipboard and "type this text"
@@ -94,12 +94,22 @@ Picture and sound are sent as separate streams, so the browser never delays the 
   - **Balanced**: a small buffer that hides stutter on unsteady Wi-Fi.
   - **Smoothest**: a bigger buffer for slow or mobile connections.
 
+## Make the stream page your own
+
+Each device keeps its own setup, in the stream page's settings:
+
+- **Look**: 10 themes (Midnight, Forest, Ember, Light and more), or your own accent, background, text, icon and cursor colours, plus toolbar opacity, corner roundness and icon thickness.
+- **Toolbar**: on the top, bottom, left or right edge, or hidden (`Ctrl + Alt + Shift + M` still opens it); at either end of the edge or the middle; small, normal or large; how quickly it hides, or never. Switch off buttons you don't use, drag them into any order, and click an icon to give it another one or 1 to 3 letters. Settings always stays.
+- **Custom buttons** (Toolbar → Add a button): press keys, type text, open an app on the PC, or do a Beam Remote action (stats, full screen, a profile and so on), each with its own keyboard shortcut if you like. Buttons can only open apps on the PC's own list (**Browser controls → Apps for buttons** in the app), and only for devices allowed to control the PC.
+- **Profiles**: quality, controls, keybinds, look, toolbar and buttons together. A new profile starts as a copy of the one in use; switch from the toolbar or the top of Settings. Add games (their program name, like GTA5.exe) and the profile switches on by itself while one of them is in front on the PC, and back a few seconds after it leaves. **Share** copies a profile as a code a friend can paste in; codes hold settings only, never passwords or shortcuts for stuck-PC fixes.
+- **On-screen controller layout** (Settings → Controls on touch screens): Move and resize, then drag each group of buttons and make it bigger or smaller; size and opacity for the whole controller.
+
 ## Game controllers
 
 Plug a controller into the device you're watching on (USB or Bluetooth: school Chromebooks, phones, tablets, Macs and other PCs all work), open the stream page and press any button. Games on your PC see it as a real **Xbox controller**, with **vibration** sent back to the controller in your hand. Up to 4 controllers at once, for local multiplayer. Xbox, PlayStation, Switch Pro and most other controllers work; buttons are matched by position.
 
 - **One-time setup on the PC:** **Controllers → Install controller driver**. It installs ViGEmBus, the same signed driver Sunshine and DS4Windows use; Windows asks for your approval. The viewing devices need nothing installed.
-- **No controller?** On touch screens (phones, tablets, touchscreen Chromebooks) turn on the **on-screen controller** from the controller button in the toolbar: two sticks, A/B/X/Y, D-pad, bumpers, triggers, View and Menu. Tap a stick to click it.
+- **No controller?** On touch screens (phones, tablets, touchscreen Chromebooks) turn on the **on-screen controller** from the controller button in the toolbar: two sticks, A/B/X/Y, D-pad, bumpers, triggers, View and Menu. Tap a stick to click it. Settings → Controls → Move and resize puts each group of buttons where you want it.
 - The controller button in the toolbar shows which player each controller is and turns vibration on or off.
 - **Keyboard and mouse as a controller** (Settings → Controller, the controller button in the toolbar, or `Ctrl + Alt + Shift + G`): mapped keys press buttons on an Xbox controller on the PC instead of typing, and the mouse moves the right stick (click the picture to lock the mouse; Esc releases it). For games like GTA that play best with a controller. Every control can be given any key, mouse button or wheel direction; the defaults are GTA style (WASD to move, mouse to aim and shoot, Shift sprint, Space jump, F enter vehicle, Tab weapon wheel). Mouse sensitivity, a small-movement boost, invert, and whether other keys still type are in the same tab. Keybinds are kept by each device.
 - Security → Rules → "Allow game controllers" turns it off for everyone; view-only mode also blocks controllers.

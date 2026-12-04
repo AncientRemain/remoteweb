@@ -205,6 +205,7 @@ async function boot() {
   setTimeout(checkFirewall, 4000);
 
   config.onChange(onConfigChanged);
+  watchFront();
   auth.onRecord(e => sendToWindow('beam:log', e));
   screen.on('display-added', () => {
     sendToWindow('beam:state', state());
@@ -501,7 +502,45 @@ function welcomeFor(c) {
     cover: cover.publicState(),
     controllers: controllersInfo(),
     restart: restartInfo(c),
+    // Apps this device's custom buttons may open (names only; the paths stay on this PC).
+    launch: config.get('security.allowControl') ? (config.get('launchApps') || []).map(a => ({ id: a.id, name: a.name })) : [],
+    front: frontNow(),
   };
+}
+
+// ------------------------------------------------------------------ app in front (profiles)
+// The stream page can switch to one of its profiles while a chosen app is in front, so pages are
+// told the program in front (only its .exe name) whenever it changes, while anyone is connected.
+let frontExe = '';
+function frontNow() {
+  if (process.platform !== 'win32' || !fixes.available()) return '';
+  try { const w = fixes.foreground(); return (w && w.exe) || ''; } catch { return ''; }
+}
+function watchFront() {
+  const t = setInterval(() => {
+    if (!server || !server.clients.size) return;
+    const exe = frontNow();
+    if (!exe || exe === frontExe) return; // nothing in front (lock screen, switching): keep the last one
+    frontExe = exe;
+    server.broadcast({ t: 'front', exe });
+  }, 1500);
+  if (t.unref) t.unref();
+}
+
+// ------------------------------------------------------------------ apps for the stream page's buttons
+// A custom button on the stream page can open an app on this PC, but only one the owner put on the
+// list in the app (Browser controls, Apps for buttons). A copy run from source only says what it would open.
+function launchApp(c, id) {
+  const reply = (ok, message) => server.send(c.id, { t: 'launch-result', ok, message });
+  if (!config.get('security.allowControl')) return reply(false, 'This device can only watch.');
+  const a = (config.get('launchApps') || []).find(x => x.id === id);
+  if (!a) return reply(false, 'That app is no longer on this PC\'s list. Add it in the app on the PC: Browser controls, Apps for buttons.');
+  if (!app.isPackaged) return reply(true, `Test copy: would open ${a.name}.`);
+  shell.openPath(a.path).then(err => {
+    if (err) return reply(false, `${a.name} didn't open: ${err}`);
+    auth.record('launch', `${c.device} opened ${a.name} from the stream page.`, c.ip);
+    reply(true, `Opening ${a.name}…`);
+  }).catch(e => reply(false, `${a.name} didn't open: ${e.message}`));
 }
 
 // ------------------------------------------------------------------ streaming on/off (Home)
@@ -894,6 +933,7 @@ function wireServer() {
   server.on('restart-pc', c => restartPc(c));
   server.on('restart-app', c => restartApp(c));
   server.on('fix', (c, action) => runFix(c, action));
+  server.on('launch', (c, id) => launchApp(c, id));
   server.on('sleep-pc', (c, opts) => sleepPc(c, opts));
 
   // "Install now" from the stream page (the person connected is normally this PC's owner).
@@ -1221,7 +1261,7 @@ function onConfigChanged(changed, fromFile) {
   if (changed.includes('security.blockWinKey')) input.setOptions({ blockWinKey: config.get('security.blockWinKey') });
   if (changed.includes('app.startWithWindows')) applyLoginItem();
   if (changed.includes('app.keepAwake') || changed.includes('app.streamPriority')) updatePower();
-  if (changed.some(p => p.startsWith('client.') || p.startsWith('appearance.') || p === 'presets' || p === 'security.allowControl')) {
+  if (changed.some(p => p.startsWith('client.') || p.startsWith('appearance.') || p === 'presets' || p === 'launchApps' || p === 'security.allowControl')) {
     for (const c of server.clients.values()) server.send(c.id, { t: 'config', ...welcomeFor(c) });
   }
   if (changed.includes('appearance.theme') || changed.includes('appearance.accent')) applyTitleBar();
@@ -1525,6 +1565,18 @@ function handle(ch, fn) {
 
 handle('beam:getState', () => ({ ...state(), status: status(), log: auth.log.slice(0, 100) }));
 handle('beam:updateConfig', changes => ({ changed: config.update(changes) }));
+// Browser controls, Apps for buttons: pick a program or shortcut (the Start menu's are a good start).
+handle('beam:launchPick', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Choose an app the stream page\'s buttons may open',
+    defaultPath: path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    properties: ['openFile'],
+    filters: [{ name: 'Apps and shortcuts', extensions: ['exe', 'lnk', 'url', 'bat', 'cmd'] }, { name: 'All files', extensions: ['*'] }],
+  });
+  if (r.canceled || !r.filePaths || !r.filePaths[0]) return null;
+  const file = r.filePaths[0];
+  return { path: file, name: path.basename(file).replace(/\.(exe|lnk|url|bat|cmd)$/i, '') };
+});
 handle('beam:resetConfig', () => { config.reset(); return true; });
 handle('beam:setPassword', pw => {
   try { auth.setPassword(pw); server.kickAll('The password was changed. Sign in again.'); sendToWindow('beam:state', state()); updateTray(); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }

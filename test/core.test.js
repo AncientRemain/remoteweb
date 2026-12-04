@@ -29,6 +29,38 @@ test('config: presets and ICE servers are cleaned', () => {
   assert.strictEqual(cfg.network.iceServers[1].username, 'u');
 });
 
+test('config: apps for buttons are cleaned, capped and keep their ids', () => {
+  const { cleanLaunchApps } = require('../src/main/config');
+  assert.strictEqual(cleanLaunchApps('nope'), undefined);
+  const out = cleanLaunchApps([
+    { id: 'keepme1', path: 'C:\\Games\\GTA V\\GTA5.exe' },
+    { id: 'keepme1', name: 'Twin', path: 'C:\\x\\twin.lnk' }, // same id gets a new one
+    { id: 'BAD ID!', name: '  ', path: 'C:\\Tools\\Notepad++.lnk' },
+    { path: '' }, { path: 'x'.repeat(401) }, null, { name: 'no path' },
+    { name: 'N'.repeat(60), path: 'C:\\a.exe' },
+  ]);
+  assert.strictEqual(out.length, 4);
+  assert.deepStrictEqual(out[0], { id: 'keepme1', name: 'GTA5', path: 'C:\\Games\\GTA V\\GTA5.exe' });
+  assert.notStrictEqual(out[1].id, 'keepme1');
+  assert.match(out[1].id, /^[a-z0-9]{4,24}$/);
+  assert.strictEqual(out[2].name, 'Notepad++');
+  assert.match(out[2].id, /^[a-z0-9]{4,24}$/);
+  assert.strictEqual(out[3].name.length, 40);
+  assert.strictEqual(cleanLaunchApps(Array.from({ length: 30 }, (_, i) => ({ path: `C:\\${i}.exe` }))).length, 24);
+});
+
+test('config store: apps for buttons and side toolbars are saved', () => {
+  const dir = tmp();
+  const store = new ConfigStore(dir);
+  assert.deepStrictEqual(store.get('launchApps'), []);
+  store.update({ launchApps: [{ id: 'calc0001', name: 'Calculator', path: 'C:\\Windows\\System32\\calc.exe' }], 'client.toolbar': 'left' });
+  const again = new ConfigStore(dir);
+  assert.deepStrictEqual(again.get('launchApps'), [{ id: 'calc0001', name: 'Calculator', path: 'C:\\Windows\\System32\\calc.exe' }]);
+  assert.strictEqual(again.get('client.toolbar'), 'left');
+  store.update({ 'client.toolbar': 'diagonal' });
+  assert.strictEqual(new ConfigStore(dir).get('client.toolbar'), 'left');
+});
+
 test('config store: writes defaults, applies updates, keeps file valid', () => {
   const dir = tmp();
   const store = new ConfigStore(dir);
