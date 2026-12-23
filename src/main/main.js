@@ -201,6 +201,7 @@ async function boot() {
       const on = ['online', 'starting', 'downloading'].includes(tunnel.status.state);
       try { fs.writeFileSync(path.join(USER_DIR, 'update-resume.json'), JSON.stringify({ tunnel: on, at: Date.now() })); } catch { /* ignore */ }
     },
+    installFailed: message => server.broadcast({ t: 'notice', kind: 'update-failed', message }),
   });
   updater.on('status', onUpdateStatus);
   updater.start();

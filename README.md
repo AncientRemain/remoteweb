@@ -1,12 +1,31 @@
 # Beam Remote
 
-Stream your whole Windows PC to any web browser (phone, tablet, laptop, another PC) and control it with mouse, keyboard or touch, at home or from anywhere. Only people with your password (and two-step code, if you turn it on) can connect.
+Stream your whole Windows PC or Mac to any web browser (phone, tablet, laptop, another computer) and control it with mouse, keyboard or touch, at home or from anywhere. Only people with your password (and two-step code, if you turn it on) can connect.
 
-## Install
+## Download
 
-Run **`Beam-Remote-Setup-1.11.0.exe`** (from the [releases page](https://github.com/AncientRemain/remoteweb/releases) or `dist/`). It installs for your Windows account only (no admin needed) and adds Desktop and Start-menu shortcuts. After that it keeps itself up to date (see "Updates").
+Get it from the [**releases page**](https://github.com/AncientRemain/remoteweb/releases/latest). There is one file for each kind of computer:
+
+| Your computer | File |
+| --- | --- |
+| **Windows** 10 or 11 | `Beam-Remote-Windows-….exe` |
+| **Mac**, Apple or Intel chip, macOS 13 or newer | `Beam-Remote-Mac-….dmg` |
+
+Install it on the computer you want to use from elsewhere. The phone, tablet or laptop you connect with only needs a web browser.
+
+### On Windows
+
+Open the file and press **Install**. It installs for your Windows account only (no admin needed), with Start menu and Desktop shortcuts. After that it keeps itself up to date (see "Updates").
 
 Windows may say "Windows protected your PC" because the app isn't code-signed. Click **More info → Run anyway**.
+
+### On a Mac
+
+1. Open the file and drag **Beam Remote** onto **Applications**. Then open it from Applications.
+2. macOS stops it ("Beam Remote" Not Opened), because Beam Remote has no paid Apple certificate. Click **Done**, not Move to Trash. Then open **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway**. This is needed once per version.
+3. The app asks for two permissions: **Screen Recording** (to show the screen) and **Accessibility** (to use the mouse and keyboard). macOS asks about sound when the first device connects; sound needs macOS 14.2 or newer.
+
+Newer versions of macOS ask about screen recording again about once a month. The Mac version is new, and these don't work on a Mac yet: restarting and sleeping from the stream page, game controllers, the privacy screen, muting the Mac's speakers, profiles that switch with the app in front, and updates that install by themselves (the app tells you when there's a new version).
 
 ## First run (about 5 minutes)
 
@@ -186,7 +205,7 @@ Measured on an RTX 5070 PC (1080p60, local network, browser on the same PC):
 - **`custom.css`** (Appearance → Edit custom.css) restyles anything on the browser page and in the app.
 - **Export / Import settings** to copy your setup to another PC. The settings file never contains your password; that lives separately in `secrets.json`.
 
-Settings folder: `%APPDATA%\Beam Remote\`.
+Settings folder: `%APPDATA%\Beam Remote\` (on a Mac: `~/Library/Application Support/Beam Remote/`).
 
 ## Streaming on and off
 
@@ -238,9 +257,12 @@ npm test                # unit tests
 npm run icons           # redraw assets/icon.png / icon.ico
 npm run build:audio     # rebuild assets/beam-audio.exe (uses the C# compiler built into Windows)
 npm run build:pad       # rebuild assets/beam-pad.exe (virtual controllers, same compiler)
-npm run dist            # build the installer into dist/
+npm run dist            # build the Windows installer into dist/ (npm run build:setup builds only its window)
+npm run dist:mac        # build the Mac app into dist/ (only works on a Mac)
 npm run release         # build and publish a GitHub release (needs GH_TOKEN or Git signed in to GitHub)
 ```
+
+A Mac app can only be built on a Mac. The **Mac app** workflow (GitHub → Actions → Mac app → Run workflow) does that on GitHub's Macs and tries the app there (`scripts/mac-check.js`). Download `beam-remote-mac` from the finished run, unpack it, and publish both versions together with `npm run release -- --mac=<that folder>`.
 
 Developer switches (environment variables):
 - `BEAM_DEBUG=1` writes step markers to `debug.log`.
@@ -256,5 +278,6 @@ Layout:
 - `src/capture`: the hidden window that captures and encodes.
 - `src/web`: the browser page.
 - `src/app`: the dashboard.
+- `installer`: the Windows installer's own window (`Setup.cs`, `window.xaml`) and the picture in the Mac installer's window.
 - `tools/beam-audio`: the sound helper's source.
 - `tools/beam-pad`: the virtual-controller helper's source (talks to the ViGEmBus driver).

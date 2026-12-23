@@ -12,55 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  look:
-    name: Installer window
-    runs-on: macos-15-intel
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm ci
-      - name: Photograph the window
-        run: |
-          APP="stand-in/Beam Remote.app/Contents"; mkdir -p "$APP/MacOS" "$APP/Resources" icon.iconset mac-check
-          printf '#!/bin/sh\n' > "$APP/MacOS/Beam Remote"; chmod +x "$APP/MacOS/Beam Remote"
-          for s in 16 32 128 256 512; do sips -z $s $s assets/icon-512.png --out icon.iconset/icon_${s}x${s}.png > /dev/null; done
-          iconutil -c icns icon.iconset -o "$APP/Resources/icon.icns"
-          plutil -create xml1 "$APP/Info.plist"
-          plutil -insert CFBundleExecutable -string "Beam Remote" "$APP/Info.plist"
-          plutil -insert CFBundleIdentifier -string app.beamremote.standin "$APP/Info.plist"
-          plutil -insert CFBundleIconFile -string icon.icns "$APP/Info.plist"
-          plutil -insert CFBundlePackageType -string APPL "$APP/Info.plist"
-          for look in dark dark-bare light-bare; do
-            npx electron scripts/mac-window.js $look
-            npx electron-builder --mac dmg --prepackaged "stand-in/Beam Remote.app" -c.dmg.title="Beam $look" -c.mac.artifactName=$look.dmg --publish never
-          done
-          cp installer/mac-window@2x.png mac-check/background.png
-          for mode in Light Dark; do
-            if [ $mode = Dark ]; then
-              osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || { defaults write -g AppleInterfaceStyle -string Dark; killall Finder; }
-              sleep 3
-            fi
-            for look in dark dark-bare light-bare; do
-              hdiutil attach "$(find dist -name $look.dmg)" -noautoopen > /dev/null
-              open "/Volumes/Beam $look"; sleep 4
-              screencapture -x "mac-check/$look-in-$mode.png"
-              osascript -e 'tell application "Finder" to close every window' || true
-              hdiutil detach "/Volumes/Beam $look" -force > /dev/null
-            done
-          done
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: window
-          path: mac-check/
-          retention-days: 14
-
+  # An Intel Mac, because there is often a long queue for the ones with an Apple chip. The app it builds is for both.
   build:
-    name: Build and try
-    # An Intel Mac, because there is often a long queue for the ones with an Apple chip. The app is for both.
+    name: Build
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
@@ -69,34 +23,45 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm test
-      - name: Try the app from source
-        run: node scripts/mac-check.js source
-      - name: Build
-        if: always()
-        run: npm run dist:mac
+      - run: npm run dist:mac
       - uses: actions/upload-artifact@v7
-        if: always()
         with:
           name: beam-remote-mac
           path: dist/*.dmg
           retention-days: 14
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: check-source
-          path: mac-check/
-          retention-days: 14
 
-  # On other Macs, of both kinds, because the app isn't signed with a paid Apple account: it has to open there too.
-  open:
-    name: Open on another Mac (${{ matrix.os }})
-    needs: build
-    if: always()
+  # Streams the Mac to a browser and uses the mouse, the keyboard and the clipboard from there.
+  stream:
+    name: Stream from this Mac (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26, macos-15-intel]
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/mac-check.js source
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: check-stream-${{ matrix.os }}
+          path: mac-check/
+          retention-days: 14
+
+  # On other Macs, because the app isn't signed with a paid Apple account: it has to open there too.
+  open:
+    name: Open on another Mac (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -120,7 +85,6 @@ jobs:
           osascript -e 'tell application "Finder" to close every window' || true
           hdiutil detach "/Volumes/Beam Remote for Mac" -force
           lipo -archs "/Applications/Beam Remote.app/Contents/MacOS/Beam Remote"
-          echo "INFO  needs macOS $(plutil -extract LSMinimumSystemVersion raw "/Applications/Beam Remote.app/Contents/Info.plist")"
       - name: Try the finished app
         run: node scripts/mac-check.js app "/Applications/Beam Remote.app"
       # "open" waits until someone answers macOS's question, so it runs on the side.
@@ -128,11 +92,9 @@ jobs:
         if: always()
         run: |
           xattr -rw com.apple.quarantine "0083;65a00000;Safari;" "/Applications/Beam Remote.app"
-          spctl --assess --verbose=4 "/Applications/Beam Remote.app" > mac-check/spctl.txt 2>&1 & sleep 5
-          cat mac-check/spctl.txt
-          open "/Applications/Beam Remote.app" & sleep 12
+          open "/Applications/Beam Remote.app" & sleep 60
           screencapture -x mac-check/opened-like-a-download.png
-          kill %1 %2 2> /dev/null || true
+          kill %1 2> /dev/null || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:

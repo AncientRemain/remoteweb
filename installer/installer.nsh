@@ -55,24 +55,52 @@ Var pid
   ${EndIf}
 !macroend
 
-; Closes the app before its files are replaced. The standard way (PowerShell) is slower, leaves the Cloudflare tunnel
-; running and doesn't find the app at all in a folder with an apostrophe, like C:\Users\Sam's PC.
-!macro customCheckAppRunning
-  InitPluginsDir
-  File "/oname=$PLUGINSDIR\beam-setup.exe" "${BEAM_SETUP}"
-  StrCpy $R0 ""
-  ${If} ${isUpdated}
-    StrCpy $R0 "--wait "
+; $R1 = "yes" when a program is running from this file: Windows doesn't let anyone write to it then.
+!macro beamInUse FILE
+  ${If} ${FileExists} "${FILE}"
+    ClearErrors
+    FileOpen $R2 "${FILE}" a
+    ${If} ${Errors}
+      StrCpy $R1 "yes"
+    ${Else}
+      FileClose $R2
+    ${EndIf}
   ${EndIf}
-  closeApp:
-  StrCpy $0 ""
-  ExecWait '"$PLUGINSDIR\beam-setup.exe" --close $R0"--name=${PRODUCT_FILENAME}" --dir=$INSTDIR' $0
-  ${If} $0 == 24
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY closeApp
-    Quit
-  ${ElseIf} $0 != 20
-    !insertmacro IS_POWERSHELL_AVAILABLE
-    !insertmacro _CHECK_APP_RUNNING
+!macroend
+
+; Closes the app before its files are replaced. Mostly it's closed already: it quits by itself for an update, and the
+; window closes it too. Only when it's still there after 10 seconds, Setup.cs ends it. The standard way (PowerShell)
+; leaves the Cloudflare tunnel running and doesn't find the app in a folder with an apostrophe, like C:\Users\Sam's PC.
+!macro customCheckAppRunning
+  StrCpy $R0 40
+  ${Do}
+    StrCpy $R1 ""
+    !insertmacro beamInUse "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    !insertmacro beamInUse "$INSTDIR\resources\app.asar.unpacked\assets\beam-audio.exe"
+    !insertmacro beamInUse "$INSTDIR\resources\app.asar.unpacked\assets\beam-pad.exe"
+    ${If} $R1 == ""
+    ${OrIf} $R0 = 0
+      ${ExitDo}
+    ${EndIf}
+    ${IfNot} ${isUpdated}
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R0 $R0 - 1
+    Sleep 250
+  ${Loop}
+  ${If} $R1 != ""
+    InitPluginsDir
+    File "/oname=$PLUGINSDIR\beam-setup.exe" "${BEAM_SETUP}"
+    closeApp:
+    StrCpy $0 ""
+    ExecWait '"$PLUGINSDIR\beam-setup.exe" --close "--name=${PRODUCT_FILENAME}" --dir=$INSTDIR' $0
+    ${If} $0 == 24
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY closeApp
+      Quit
+    ${ElseIf} $0 != 20
+      !insertmacro IS_POWERSHELL_AVAILABLE
+      !insertmacro _CHECK_APP_RUNNING
+    ${EndIf}
   ${EndIf}
 !macroend
 

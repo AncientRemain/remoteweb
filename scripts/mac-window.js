@@ -1,19 +1,18 @@
 // Draws the background of the Mac installer's window in the two sizes macOS wants. Runs before the Mac app is built,
 // on the Mac, so the text has the Mac's own letters.
-//   npx electron scripts/mac-window.js [look] [file without .png]
+//   npx electron scripts/mac-window.js [file without .png]
 'use strict';
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const args = process.argv.slice(process.argv.findIndex(a => a.endsWith('mac-window.js')) + 1);
-const look = args[0] || 'dark';
-const out = path.resolve(args[1] || path.join(__dirname, '..', 'installer', 'mac-window'));
+const given = process.argv[process.argv.findIndex(a => a.endsWith('mac-window.js')) + 1];
+const out = path.resolve(given || path.join(__dirname, '..', 'installer', 'mac-window'));
 
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 660, height: 440, webPreferences: { offscreen: true } });
-  await win.loadFile(path.join(__dirname, '..', 'installer', 'mac-window.html'), { query: { look } });
+  await win.loadFile(path.join(__dirname, '..', 'installer', 'mac-window.html'));
   const page = win.webContents.debugger;
   page.attach();
   for (const scale of [1, 2]) {

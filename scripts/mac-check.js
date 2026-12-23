@@ -1,6 +1,6 @@
 // Tries Beam Remote on a real Mac. GitHub's Macs run it for every Mac build (.github/workflows/mac.yml):
 //   node scripts/mac-check.js source        the app from source, used the way a visitor uses it: picture,
-//                                           mouse, keyboard, shortcuts, typing, copy and paste
+//                                           mouse, keyboard, shortcuts, typing, copy and paste, remote access
 //   node scripts/mac-check.js app <path>    the finished app: signed, right processor, opens
 // It really moves the mouse and types, so don't run it on a Mac someone is using. The program it's
 // started from needs Screen Recording and Accessibility. Pictures and logs end up in mac-check/.
@@ -216,10 +216,30 @@ async function source() {
       spawn(electron, [__filename, '--visitor'], { stdio: 'inherit', env: { ...env, BEAM_CHECK_DIR: dir, BEAM_CHECK_PASSWORD: password } }).on('exit', resolve);
     });
     if (code) failed++;
+    await remoteAccess(dir);
   } else photo('not-started');
   const errors = path.join(dir, 'error.log');
   check('no errors in the app', !fs.existsSync(errors), fs.existsSync(errors) ? fs.readFileSync(errors, 'utf8').slice(0, 1500) : undefined);
   await stop(proc);
+}
+
+// Remote access the way the app does it: Cloudflare's tool is downloaded, unpacked and started, and its link leads here.
+async function remoteAccess(dir) {
+  const { Tunnel } = require('../src/main/tunnel');
+  const tunnel = new Tunnel(path.join(dir, 'bin'));
+  tunnel.start({ provider: 'cloudflare', port: PORT });
+  await until(() => ['online', 'error'].includes(tunnel.status.state), 90000);
+  const { url, message } = tunnel.status, title = html => (/<title>(.*?)<\/title>/.exec(html) || [])[1];
+  if (check('remote access gives a link', !!url, url ? undefined : message)) {
+    await sleep(8000); // a new address takes a moment to be known
+    const here = title(await get(`http://127.0.0.1:${PORT}/`));
+    let there;
+    await until(async () => { there = title(await (await fetch(url, { signal: AbortSignal.timeout(8000) })).text()); return there === here; }, 60000);
+    check('and the link opens the sign-in page', !!here && there === here, there);
+  }
+  const { proc } = tunnel;
+  tunnel.stop();
+  check('turning it off ends the tool', !proc || await until(() => proc.exitCode !== null || proc.signalCode !== null, 8000));
 }
 
 function start(file, args, env, name) {

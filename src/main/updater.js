@@ -8,6 +8,7 @@ const EventEmitter = require('events');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawn } = require('child_process');
 const { MAC } = require('./platform');
 
 const RELEASES = 'https://github.com/AncientRemain/remoteweb/releases';
@@ -15,12 +16,13 @@ const CHECK_EVERY = 4 * 60 * 60 * 1000;
 const QUIET_BEFORE_INSTALL = 3 * 60 * 1000;
 
 class Updater extends EventEmitter {
-  constructor({ app, version, getMode, isBusy, beforeInstall, openPage = () => {}, manual = MAC, log = () => {} }) {
+  constructor({ app, version, getMode, isBusy, beforeInstall, installFailed = () => {}, openPage = () => {}, manual = MAC, log = () => {} }) {
     super();
     this.app = app;
     this.getMode = getMode;
     this.isBusy = isBusy;
     this.beforeInstall = beforeInstall;
+    this.installFailed = installFailed;
     this.openPage = openPage;
     // macOS only lets apps signed with a paid Apple certificate replace themselves. Without one, the
     // app says when a new version is out and opens the page to get it.
@@ -122,8 +124,29 @@ class Updater extends EventEmitter {
     if (process.env.BEAM_UPDATE_DRYRUN) { this.log('[update] dry run: would install now'); return true; }
     try { this.beforeInstall(); } catch { /* ignore */ }
     // Silent install, then the installer starts the app again (with --updated).
-    setTimeout(() => this.au.quitAndInstall(true, true), 500);
+    setTimeout(() => this.runInstaller(), 500);
     return true;
+  }
+
+  // electron-updater closes the app even if the installer can't start, for example because an antivirus program stops
+  // it, and nobody may be at the PC to open it again. This closes the app only once the installer is running.
+  runInstaller() {
+    const au = this.au, got = au.downloadedUpdateHelper && au.downloadedUpdateHelper.downloadedFileInfo;
+    if (!au.installerPath || !got || got.isAdminRightsRequired) { au.quitAndInstall(true, true); return; }
+    const failed = e => {
+      this.log('[update] the installer could not start:', e.message);
+      this.installing = false;
+      this.set({ state: 'error', message: 'Windows or an antivirus program stopped the update, so Beam Remote keeps running as it is.' });
+      this.installFailed(this.status.message);
+    };
+    let p;
+    try { p = spawn(au.installerPath, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }); } catch (e) { failed(e); return; }
+    p.once('error', failed);
+    p.once('spawn', () => {
+      p.unref();
+      au.quitAndInstallCalled = true; // or it would start once more while the app closes
+      this.app.quit();
+    });
   }
 }
 

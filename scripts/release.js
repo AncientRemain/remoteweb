@@ -104,7 +104,7 @@ function label(name) {
 function downloads(mac) {
   const link = name => `[**${name}**](https://github.com/${owner}/${repo}/releases/download/${tag}/${name})`;
   return ['| Your computer | Download |', '| --- | --- |', `| **Windows** 10 or 11 | ${link(WINDOWS)} |`,
-    ...(mac ? [`| **Mac** with Apple or Intel chip, macOS 12 or newer | ${link(MAC)} |`] : []), ''].join('\n');
+    ...(mac ? [`| **Mac** with Apple or Intel chip, macOS 13 or newer | ${link(MAC)} |`] : []), ''].join('\n');
 }
 
 let TOKEN = '';
@@ -126,6 +126,14 @@ async function main() {
   if (!DRY) {
     const yml = fs.readFileSync(files[2], 'utf8');
     if (!yml.includes(`version: ${version}`) || !yml.includes(WINDOWS)) fail('dist/latest.yml does not match this version. Build again.');
+  }
+
+  // A false alarm would delete the installer on people's PCs and stop their updates, so better to know before.
+  const defender = path.join(process.env.ProgramFiles || '', 'Windows Defender', 'MpCmdRun.exe');
+  if (fs.existsSync(defender) && fs.existsSync(files[0])) {
+    const scan = spawnSync(defender, ['-Scan', '-ScanType', '3', '-File', files[0], '-DisableRemediation'], { encoding: 'utf8' });
+    if (scan.status === 2) fail(`Windows Security takes the installer for a threat, so it isn't published:\n${scan.stdout}`);
+    log('Windows Security finds nothing wrong with the installer.');
   }
 
   if (arg('mac')) {

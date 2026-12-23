@@ -37,7 +37,7 @@ namespace BeamRemoteSetup
 
     class Options
     {
-        public bool Remove, Close, Wait;
+        public bool Remove, Close;
         public string Name = "Beam Remote", Key = "", Version = "", Exe = "", Mode = "", Dir = "", Snap = "";
         public long Size; // what the app takes up, in bytes
         public string Old = ""; // the version that is installed now
@@ -50,7 +50,6 @@ namespace BeamRemoteSetup
             {
                 if (a == "--remove") o.Remove = true;
                 else if (a == "--close") o.Close = true;
-                else if (a == "--wait") o.Wait = true;
                 else if (a.StartsWith("--name=")) o.Name = a.Substring(7);
                 else if (a.StartsWith("--key=")) o.Key = a.Substring(6);
                 else if (a.StartsWith("--version=")) o.Version = a.Substring(10);
@@ -151,7 +150,6 @@ namespace BeamRemoteSetup
         // Ends the app and its Cloudflare tunnel. False when something couldn't be ended, for example because it runs as administrator.
         public static bool Close(Options o)
         {
-            for (int i = 0; o.Wait && i < 50 && Find(o, true).Count > 0; i++) Thread.Sleep(100); // an update: the app is closing by itself
             for (int i = 0; i < 20; i++)
             {
                 var ids = Find(o, true);

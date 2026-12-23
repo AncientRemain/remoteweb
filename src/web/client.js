@@ -746,6 +746,7 @@
         break;
       case 'notice':
         if (m.kind === 'updating') { S.updating = true; if (S.gotFrame) netNote('Your PC is installing an update…'); else showOffline(); }
+        else if (m.kind === 'update-failed') { S.updating = false; hideNetNote(); toast(m.message, 'error'); }
         else if (m.kind === 'sleeping') { S.sleepUntil = m.until; S.sleepMode = m.mode; S.sleepSignIn = !!m.signInOnWake; closePop(); if (S.gotFrame) netNote(m.mode === 'hibernate' ? 'Your PC is hibernating…' : 'Your PC is going to sleep…'); else showOffline(); }
         else if (m.kind === 'restarting-app') { S.restarting = Date.now(); S.restartWhat = 'app'; S.restartAuto = true; closePop(); if (S.gotFrame) netNote('Beam Remote is restarting on your PC…'); else showOffline(); }
         else if (m.kind === 'restarting') { S.restarting = Date.now(); S.restartWhat = 'pc'; S.restartAuto = m.autoSignIn !== false; closePop(); if (S.gotFrame) netNote('Your PC is restarting…'); else showOffline(); }

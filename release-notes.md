@@ -1,19 +1,22 @@
-## Beam Remote 1.11.0
+## Beam Remote now runs on Macs
 
-**Make the stream page your own.** Each device can now change how the stream page looks and works, and keep that setup in profiles.
+Stream a Mac to any web browser with picture, sound, mouse and keyboard, the same way as a Windows PC. One file works on every Mac with macOS 13 or newer, with an Apple or an Intel chip.
 
-**Look** (Settings → Look): 10 themes (Midnight, Forest, Ember, Light and more), or pick your own accent, background, text, icon and cursor colours. You can also set the toolbar's opacity, how rounded the corners are, and how thick the icons are.
+**Installing it on a Mac**
+1. Open the file and drag Beam Remote into Applications. Then open it from there.
+2. macOS says "Beam Remote" Not Opened, because Beam Remote has no paid Apple certificate. Click **Done**, not Move to Trash. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+3. Allow **Screen Recording** and **Accessibility** when the app asks. macOS asks about sound when the first device connects (sound needs macOS 14.2 or newer).
 
-**Your own toolbar** (Settings → Toolbar):
-- Put it on the top, bottom, left or right edge, or hide it. Slide it to either end of the edge, and make it small, normal or large.
-- Choose how quickly it hides, or keep it open.
-- Turn off buttons you don't use and drag them into any order. Settings always stays.
-- Click any button's icon to give it another one (about 80 to pick from) or 1 to 3 letters, like "GTA".
+This is the first Mac version. Not on a Mac yet: restarting and sleeping from the stream page, game controllers, the privacy screen, muting the Mac's speakers, profiles that switch with the app in front, and updates that install by themselves (the app tells you when there's a new version).
 
-**Custom buttons:** add buttons that press keys (like Ctrl + C), type text, open an app on the PC, or do a Beam Remote action. Each one can have its own keyboard shortcut. A button can only open apps the PC's owner adds to the new **Browser controls → Apps for buttons** list in the app.
+## New on Windows
 
-**Profiles** (Settings → Profiles): each profile keeps its own quality, controls, keybinds, look, toolbar and buttons. Add games to a profile, and it switches on by itself when one of them is in front on the PC. The one from before comes back a few seconds after the game leaves. Share a profile with a friend as a code. Codes never contain passwords.
+**A new installer.** One window with one button. It closes a running Beam Remote first, keeps your password and settings, and looks the same for installing, updating and removing. Copies that update themselves don't show it. Windows may still say "Windows protected your PC": click **More info → Run anyway**.
 
-**On-screen controller layout** (Settings → Controls on touch screens): drag each group of buttons where your thumbs want them, make any group bigger or smaller, and set the controller's size and opacity.
+**Restart and sleep, rebuilt.** The new **Power & sign-in** page shows what this PC needs so you can restart it or put it to sleep from the stream page and get back in. One button sets it all up. Only automatic sign-in is finished in Windows' own window, so your password is typed into Windows and nowhere else.
 
-Install: download `Beam-Remote-Setup-1.11.0.exe` below, or let the app update itself.
+**Updates that can't start** (for example because an antivirus program stops them) no longer close the app.
+
+## New on both
+
+**Your own sign-in page** (Appearance): use your own picture as wallpaper, darkened or blurred if you like, and your own logo. Choose where the sign-in box sits, its width, colour, opacity, border and shadow, the text on the button, and a line of text under the box. A preview shows every change.
