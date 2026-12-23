@@ -43,8 +43,18 @@ async function getMedia() {
   if (media && media.getVideoTracks()[0]?.readyState === 'live') return media;
   if (mediaPromise) return mediaPromise;
   mediaPromise = (async () => {
-    // Picture only: sound comes from the beam-audio helper (see the sound section below).
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: videoConstraints(), audio: false });
+    // Picture only on Windows: sound comes from the beam-audio helper (see the sound section below).
+    // A Mac hands its sound over together with the picture.
+    const withSound = soundWithPicture && settings.audio !== 'off';
+    const grab = audio => navigator.mediaDevices.getDisplayMedia({ video: videoConstraints(), audio });
+    let stream;
+    try { stream = await grab(withSound); } catch (e) {
+      if (!withSound) throw e;
+      log('no sound with the picture, picture only:', e.message);
+      stream = await grab(false);
+    }
+    const sound = stream.getAudioTracks()[0];
+    if (sound) { stream.removeTrack(sound); readSound(sound); }
     const vt = stream.getVideoTracks()[0];
     vt.contentHint = settings.contentHint;
     vt.addEventListener('ended', () => {
@@ -62,6 +72,7 @@ async function getMedia() {
 }
 
 function stopMedia() {
+  if (soundTrack) { soundTrack.stop(); soundTrack = null; }
   if (media) media.getTracks().forEach(t => t.stop());
   media = null;
 }
@@ -89,6 +100,7 @@ async function reacquire() {
 
 async function applyCaptureSettings(prev) {
   if (prev.audio !== settings.audio) attachAudio();
+  if (soundWithPicture && media && prev.audio === 'off' && settings.audio !== 'off' && !soundTrack) return reacquire(); // sound turned on: ask for it with the picture
   if (!media) return;
   const vt = media.getVideoTracks()[0];
   if (vt && (prev.fps !== settings.fps || prev.resolution !== settings.resolution)) {
@@ -195,7 +207,34 @@ function encodeWsAudio(rate, data) {
   } catch (e) { log('audio encode', e.message); }
 }
 
-host.on('cap:pcm', ({ rate, data }) => {
+// Macs: the sound track that came with the picture, read as the same stereo chunks the helper sends.
+// The app says which kind of computer this is (cap:config).
+let soundWithPicture = false;
+let soundTrack = null;
+async function readSound(track) {
+  if (soundTrack) soundTrack.stop();
+  soundTrack = track;
+  try {
+    const reader = new MediaStreamTrackProcessor({ track }).readable.getReader(); // refuses a track that has already ended
+    for (;;) {
+      const { value: d, done } = await reader.read();
+      if (done) break;
+      if (track === soundTrack && settings.audio !== 'off') {
+        const n = d.numberOfFrames, left = new Float32Array(n), right = d.numberOfChannels > 1 ? new Float32Array(n) : left;
+        d.copyTo(left, { planeIndex: 0, format: 'f32-planar' });
+        if (right !== left) d.copyTo(right, { planeIndex: 1, format: 'f32-planar' });
+        const data = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) { data[i * 2] = left[i]; data[i * 2 + 1] = right[i]; }
+        onPcm({ rate: d.sampleRate, data });
+      }
+      d.close();
+    }
+  } catch (e) { log('sound stopped:', e.message); }
+  // Ended by the system (or never allowed): turning sound off and on asks for it again.
+  if (track === soundTrack) { soundTrack = null; log('the sound track ended'); }
+}
+
+function onPcm({ rate, data }) {
   snd.lastPcm = performance.now();
   for (let i = 0; i < data.length; i += 16) { const v = Math.abs(data[i]); if (v > snd.peak) snd.peak = v; }
   if (peers.size) {
@@ -203,7 +242,8 @@ host.on('cap:pcm', ({ rate, data }) => {
     if (snd.node) snd.node.port.postMessage(data);
   }
   if (wsClients.size) encodeWsAudio(rate, data);
-});
+}
+host.on('cap:pcm', onPcm);
 
 function audioStats() {
   const on = snd.lastPcm && performance.now() - snd.lastPcm < 1500;
@@ -652,6 +692,7 @@ host.on('cap:config', async data => {
   const prev = settings;
   settings = { ...settings, ...data.settings };
   if (data.ice) ice = data.ice;
+  soundWithPicture = !!data.soundWithPicture;
   if (prev.bitrateKbps !== settings.bitrateKbps || prev.fps !== settings.fps || prev.contentHint !== settings.contentHint
       || prev.codec !== settings.codec || prev.hardwareEncoding !== settings.hardwareEncoding) wsv.dirty = true;
   if (prev.bitrateKbps !== settings.bitrateKbps) wsv.scale = 1;

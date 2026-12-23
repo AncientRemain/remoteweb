@@ -71,6 +71,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- sign-in background (Appearance → Sign-in page background) */
 .backdrop { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
 [data-bg="grid"] .backdrop { background-image: radial-gradient(color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1px); background-size: 22px 22px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); }
+[data-bg="color"] .backdrop { background: var(--bg-color); }
+[data-bg="image"] .backdrop { overflow: hidden; background: var(--bg); }
+[data-bg="image"] .backdrop::before { content: ""; position: absolute; inset: calc(var(--wp-blur, 0px) * -3); background: var(--wallpaper) var(--wp-pos, center) / var(--wp-size, cover) var(--wp-repeat, no-repeat); filter: blur(var(--wp-blur, 0px)); }
+[data-bg="image"] .backdrop::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--wp-dim, .3)); }
 [data-bg="aurora"] .backdrop { background: radial-gradient(60vmax 40vmax at 50% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); }
 
 /* ---------- sign in */
@@ -81,6 +85,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .logo { width: 36px; height: 36px; border-radius: 8px; display: block; margin-bottom: 18px; }
 .login-card h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 .login-card > p { margin: 3px 0 22px; font-size: 13.5px; }
+/* Appearance → Sign-in box, Logo and text */
+.login-wrap { width: min(var(--login-w, 360px), 100%); }
+.login-card { background: color-mix(in srgb, var(--card-color, var(--surface)) var(--card-alpha, 100%), transparent); -webkit-backdrop-filter: blur(var(--card-blur, 0px)); backdrop-filter: blur(var(--card-blur, 0px)); }
+[data-card-border="0"] .login-card { border-color: transparent; }
+[data-card-shadow="0"] .login-card { box-shadow: none; }
+.login-card .logo { width: var(--logo-size, 36px); height: var(--logo-size, 36px); object-fit: contain; }
+.login-card h1 { font-size: var(--title-size, 18px); }
+.login-card h1[hidden] + p { margin-top: 0; }
+@media (min-width: 720px) {
+  [data-login-pos="left"] #login { place-items: center start; padding-left: 8vw; }
+  [data-login-pos="right"] #login { place-items: center end; padding-right: 8vw; }
+}
+[data-login-text="light"] #login { --text: #f2f3f5; --text-2: #c8cbd1; --text-3: #a3a7ae; color: var(--text); }
+[data-login-text="dark"] #login { --text: #15171a; --text-2: #464a51; --text-3: #5f636b; color: var(--text); }
+#login-footer { white-space: pre-line; }
+[data-login-text="light"] #login .fine { text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
 .field { display: block; margin: 0 0 14px; }
 .field span { display: block; font-size: 13px; font-weight: 500; margin: 0 0 6px; }
 .field input { width: 100%; height: 38px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--bg); outline: none; font-size: 15px; transition: border-color .12s, box-shadow .12s; }

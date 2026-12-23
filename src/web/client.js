@@ -9,7 +9,9 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent); // the device watching
+  const macHost = typeof BeamMac === 'object'; // the computer being streamed (server.js adds mac.js then)
+  if (macHost) BeamMac.watch();
 
   const ICONS = {
     gauge: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
@@ -114,7 +116,7 @@
   try { prefs = JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { prefs = {}; }
   prefs.client = prefs.client || {};
   const savePrefs = () => { syncProfile(); try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* private mode */ } };
-  const LOCAL_DEFAULTS = { metaAsCtrl: isMac };
+  const LOCAL_DEFAULTS = { metaAsCtrl: isMac, ctrlAsCmd: !isMac };
   const cfg = k => (k in prefs.client ? prefs.client[k] : (S.client && k in S.client ? S.client[k] : LOCAL_DEFAULTS[k]));
   // Older versions stored a "buffer" choice; it became the latency mode.
   if (prefs.client.buffer && !prefs.client.latency) {
@@ -189,6 +191,36 @@
   try { if (localStorage.getItem('beam.debug') === '1') window.beamDebug = S; } catch { /* ignore */ }
 
   // ------------------------------------------------------------ look
+  // Sign-in page look from the Appearance settings. The same function is in app.js (preview) and client.js (the page).
+  const LOGIN_PIC = { wallpaper: /^login-wallpaper-[a-f0-9]{8}\.(png|jpe?g|webp|gif)$/, logo: /^login-logo-[a-f0-9]{8}\.(png|jpe?g|webp|gif)$/ };
+  function loginLook(a, urls) {
+    const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+    const hex = v => /^#[0-9a-f]{6}$/i.test(v || '');
+    const wall = a.background === 'image' && LOGIN_PIC.wallpaper.test(a.wallpaper || '') && urls.wallpaper;
+    const bg = wall ? 'image' : a.background === 'image' ? 'solid' : (a.background || 'solid');
+    const fit = { cover: ['cover', 'no-repeat'], contain: ['contain', 'no-repeat'], center: ['auto', 'no-repeat'], tile: ['auto', 'repeat'] }[a.wallpaperFit] || ['cover', 'no-repeat'];
+    const vars = {
+      '--wallpaper': wall ? `url("${urls.wallpaper}")` : 'none',
+      '--wp-dim': String(n(a.wallpaperDim, 0, 90, 30) / 100),
+      '--wp-blur': `${n(a.wallpaperBlur, 0, 30, 0)}px`,
+      '--wp-size': fit[0], '--wp-repeat': fit[1],
+      '--wp-pos': ({ top: 'center top', bottom: 'center bottom', left: 'left center', right: 'right center' })[a.wallpaperPos] || 'center',
+      '--bg-color': hex(a.bgColor) ? a.bgColor : '#0e0f11',
+      '--login-w': `${n(a.loginWidth, 280, 560, 360)}px`,
+      '--card-alpha': `${n(a.cardOpacity, 0, 100, 100)}%`,
+      '--card-blur': `${n(a.cardBlur, 0, 40, 0)}px`,
+      '--card-color': a.cardOwnColor && hex(a.cardColor) ? a.cardColor : 'var(--surface)',
+      '--logo-size': `${n(a.logoSize, 20, 120, 36)}px`,
+      '--title-size': `${n(a.titleSize, 14, 44, 18)}px`,
+    };
+    const attrs = {
+      bg, loginPos: ['left', 'right'].includes(a.loginPos) ? a.loginPos : 'center',
+      loginText: ['light', 'dark'].includes(a.loginText) ? a.loginText : 'auto',
+      cardBorder: a.cardBorder === false ? '0' : '1', cardShadow: a.cardShadow === false ? '0' : '1',
+    };
+    const logo = a.logo === 'none' ? '' : (a.logo === 'custom' && LOGIN_PIC.logo.test(a.logoFile || '') && urls.logo) ? urls.logo : urls.icon;
+    return { vars, attrs, logo, showName: a.showName !== false, button: String(a.buttonText || '').trim() || 'Connect', footer: String(a.footerText || '').trim() };
+  }
   function applyAppearance(a) {
     if (!a) return;
     const st = document.documentElement.style;
@@ -198,7 +230,15 @@
     if (a.font) st.setProperty('--font', a.font);
     const theme = a.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : (a.theme || 'dark');
     document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.bg = a.background || 'aurora';
+    const look = loginLook(a, { wallpaper: `wallpaper?v=${encodeURIComponent(a.wallpaper || '')}`, logo: `login-logo?v=${encodeURIComponent(a.logoFile || '')}`, icon: 'icon.png' });
+    for (const [k, v] of Object.entries(look.vars)) st.setProperty(k, v);
+    Object.assign(document.documentElement.dataset, look.attrs);
+    const logo = $('#login .logo');
+    if (look.logo) { if (logo.getAttribute('src') !== look.logo) logo.src = look.logo; logo.hidden = false; } else logo.hidden = true;
+    $('#app-name').hidden = !look.showName;
+    S.loginBtn = look.button;
+    if (!$('#login-btn').disabled) $('#login-btn').textContent = look.button;
+    $('#login-footer').textContent = look.footer; $('#login-footer').hidden = !look.footer;
     if (a.appName) { document.title = a.appName; $('#app-name').textContent = a.appName; }
     if (a.welcomeText != null) $('#welcome').textContent = a.welcomeText;
   }
@@ -321,7 +361,7 @@
     } catch {
       $('#login-error').textContent = 'Could not reach your PC.';
     } finally {
-      btn.disabled = false; btn.textContent = 'Connect';
+      btn.disabled = false; btn.textContent = S.loginBtn || 'Connect';
     }
   });
 
@@ -470,14 +510,17 @@
     return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
   };
   // The next time the clock shows the picked hour and minute (today, or tomorrow if that's past).
-  function sleepUntilFromInput() {
-    const v = ($('#sleep-time') || {}).value || '';
-    const m = /^(\d{1,2}):(\d{2})/.exec(v);
-    if (!m) return 0;
+  // A time that is right now or was just now is most likely meant for today, so it counts as too
+  // soon instead of quietly becoming tomorrow.
+  function sleepPick() {
+    const m = /^(\d{1,2}):(\d{2})/.exec(($('#sleep-time') || {}).value || '');
+    if (!m) return { until: 0, tooSoon: false };
     const d = new Date();
     d.setHours(+m[1], +m[2], 0, 0);
-    if (d.getTime() < Date.now() + 2 * 60000) d.setDate(d.getDate() + 1);
-    return d.getTime();
+    const ahead = d.getTime() - Date.now();
+    if (ahead > -15 * 60000 && ahead < 2.5 * 60000) return { until: 0, tooSoon: true };
+    if (ahead < 0) d.setDate(d.getDate() + 1);
+    return { until: d.getTime(), tooSoon: false };
   }
   function setSleepTime(ms) {
     const d = new Date(Math.ceil(ms / 60000) * 60000), p = n => String(n).padStart(2, '0');
@@ -487,15 +530,18 @@
   }
   function showSleepWhen() {
     const out = $('#sleep-when');
-    const until = sleepUntilFromInput();
-    if (out) out.textContent = until ? `Wakes up ${whenText(until)}, in ${inText(until)}.` : '';
+    const { until, tooSoon } = sleepPick();
+    if (out) out.textContent = until ? `Wakes up ${whenText(until)}, in ${inText(until)}.` : tooSoon ? 'That\'s too soon. Pick a time at least 3 minutes from now.' : 'Pick a time.';
+    if (out) out.classList.toggle('warn', tooSoon);
+    const go = $('#pop [data-sleep="go"]');
+    if (go) go.disabled = !until || (S.restart || {}).wakeTimers === false;
   }
   function sleepHtml() {
     const r = S.restart || {};
     const d = new Date(Date.now() + 60 * 60000), p = n => String(n).padStart(2, '0');
     const notes = [];
-    if (r.wakeTimers === false) notes.push('Wake timers are off on this PC, so it couldn\'t wake itself. Turn them on in the app on the PC: Power & sign-in.');
-    if (r.signInOnWake) notes.push('This PC asks for sign-in after waking, so you couldn\'t use it remotely until someone signs in. Change it in the app on the PC: Power & sign-in.');
+    if (r.wakeTimers === false) notes.push('Wake timers are off on this PC, so it couldn\'t wake itself. In the app on the PC, open Power & sign-in and press "Set up this PC".');
+    if (r.signInOnWake) notes.push('This PC asks for sign-in after waking, so you couldn\'t use it remotely until someone signs in. In the app on the PC, open Power & sign-in and press "Set up this PC".');
     return `<h4>Sleep until</h4>
       <div class="chips sleep-quick">${[[60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']].map(([m, l]) => `<button class="chip-btn" data-sleep-for="${m}">${l}</button>`).join('')}</div>
       <div class="pop-pad">
@@ -507,10 +553,10 @@
       </div>`;
   }
   function confirmSleep() {
-    const until = sleepUntilFromInput();
+    const { until } = sleepPick();
     if (!until) return;
     const hibernate = !!($('#sleep-hib') && $('#sleep-hib').checked);
-    let text = `${hibernate ? 'Hibernate' : 'Put'} this PC ${hibernate ? '' : 'to sleep '}until ${whenText(until)}?\n\nOpen apps stay open. It wakes up by itself at that time, and this page reconnects by itself.`;
+    let text = `${hibernate ? 'Hibernate' : 'Put'} this PC ${hibernate ? '' : 'to sleep '}until ${whenText(until)} (in ${inText(until)})?\n\nOpen apps stay open. It wakes up by itself at that time, and this page reconnects by itself.`;
     if ((S.restart || {}).signInOnWake) text += '\n\nThis PC asks for sign-in after waking, so you won\'t be able to use it until someone signs in.';
     if (!confirm(text)) return;
     closePop();
@@ -528,7 +574,7 @@
     ['close-all', 'Close all apps', '', 'Force-closes everything open'],
     ['restart-stream', 'Restart the stream', '', 'Fixes a frozen or black picture'],
     ['restart-app', 'Restart Beam Remote', '', 'On the PC, back in seconds'],
-  ];
+  ].filter(([id]) => !macHost || ['unfreeze', 'restart-stream', 'restart-app'].includes(id));
   const BUILT_IN = ['KeyM', 'KeyS', 'KeyF', 'KeyP', 'KeyR', 'KeyG'].map(k => `Ctrl+Alt+Shift+${k}`);
   const hotkeyMap = () => {
     const saved = prefs.client.hotkeys && typeof prefs.client.hotkeys === 'object' ? prefs.client.hotkeys : {};
@@ -565,7 +611,7 @@
   function hotkeysHtml() {
     const map = hotkeyMap();
     return `<div class="setting"><label class="title">If the PC gets stuck</label>
-      <p class="help">These run on the PC itself, so they work even when a Windows prompt (like setting up a passkey) blocks the mouse. Click one, then press the keys you want, with Ctrl or Alt. Backspace clears it, Esc cancels.</p>
+      <p class="help">These run on the PC itself${macHost ? '' : ', so they work even when a Windows prompt (like setting up a passkey) blocks the mouse'}. Click one, then press the keys you want, with Ctrl or Alt. Backspace clears it, Esc cancels.</p>
       ${FIXES.map(([id, label]) => {
         const listening = S.hkBinding === id;
         return `<div class="kb-row"><span>${label}</span><button class="kb-key${listening ? ' listening' : ''}${map[id] ? '' : ' empty'}" data-hk-set="${id}">${listening ? 'Press keys…' : map[id] ? esc(comboText(map[id])) : 'Not set'}</button></div>`;
@@ -602,7 +648,8 @@
       if (!e.code || /^(Control|Shift|Alt|Meta)/.test(e.code)) return; // wait for the main key
       if (d) {
         d.key = e.code;
-        for (const [m, on] of [['Ctrl', e.ctrlKey], ['Alt', e.altKey], ['Shift', e.shiftKey], ['Win', e.metaKey]]) if (on && !d.mods.includes(m)) d.mods.push(m);
+        const swap = macHost && cfg('ctrlAsCmd'); // the same swap as when typing on the Mac
+        for (const [m, on] of [[swap ? 'Win' : 'Ctrl', e.ctrlKey], ['Alt', e.altKey], ['Shift', e.shiftKey], [swap ? 'Ctrl' : 'Win', e.metaKey]]) if (on && !d.mods.includes(m)) d.mods.push(m);
       }
       done();
       return;
@@ -622,7 +669,7 @@
   function confirmRestart() {
     const r = S.restart || {};
     let text = 'Restart this PC now?\n\nOpen apps are closed, so unsaved work is lost. Beam Remote opens again after the restart, turns remote access back on, and this page reconnects by itself (usually in 1 to 3 minutes).';
-    if (!r.autoSignIn) text += '\n\nThis PC doesn\'t sign in to Windows by itself: it will wait at the sign-in screen, and you can\'t reconnect until someone signs in. (The app on the PC shows how to turn on automatic sign-in, under Security & privacy.)';
+    if (!r.autoSignIn) text = 'This PC won\'t come back by itself.\n\nAutomatic sign-in is off, so after the restart it waits at the Windows sign-in screen and you can\'t reconnect until someone signs in at the PC. (To change that, open Power & sign-in in the app on the PC.)\n\nOpen apps are closed, so unsaved work is lost.';
     if (r.sameAddress === false) text += '\n\nThis page uses a quick tunnel, which gets a new address after a restart.';
     if (!confirm(text)) return;
     send({ t: 'restart-pc' });
@@ -689,6 +736,7 @@
         fetchInfo().then(info => { if (info) S.info = info; }).catch(() => {}).finally(() => showLogin(m.message || 'Please sign in again.'));
         break;
       case 'tick': break;
+      case 'power': S.restart = m.restart || S.restart; break;
       case 'fix-result': toast(m.message || (m.ok ? 'Done.' : 'That didn\'t work.'), m.ok ? undefined : 'error'); break;
       case 'launch-result': toast(m.message || (m.ok ? 'Done.' : 'That didn\'t work.'), m.ok ? undefined : 'error'); break;
       case 'front': onFront(typeof m.exe === 'string' ? m.exe : ''); break;
@@ -794,7 +842,7 @@
   // ------------------------------------------------------------ strict networks (school, work)
   // They often block what a direct WebRTC connection needs (UDP). The page notices within a few
   // seconds and remembers it for that network, so the next connection uses the web stream at once.
-  const lanHost = h => /^(localhost|127.|[?::1]?$|10.|192.168.|172.(1[6-9]|2d|3[01]).|100.(6[4-9]|[7-9]d|1[01]d|12[0-7]).)/.test(h) || /.(local|ts.net)$/i.test(h);
+  const lanHost = h => /^(localhost$|127\.|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/i.test(h) || /\.(local|ts\.net)$/i.test(h);
   const remotePage = () => !lanHost(location.hostname);
   const rtcKey = () => `beam.rtcFail.${(S.welcome && S.welcome.ip) || 'any'}`;
   function rtcFailedRecently() {
@@ -1557,7 +1605,13 @@
   const uiTarget = t => t && t.closest && t.closest('#toolbar, #pop, #panel, #overlay, #unmute, #tpad, #tp-edit');
 
   // keyboard
-  const mapCode = (code, e) => {
+  // Shortcuts as you know them: on a PC, a Mac keyboard's ⌘ works as Ctrl. On a Mac, a PC keyboard's
+  // left Ctrl works as ⌘ and its Windows key as Control (right Ctrl stays Control, for the Terminal).
+  const mapCode = code => {
+    if (macHost) {
+      if (!cfg('ctrlAsCmd')) return code;
+      return code === 'ControlLeft' ? 'MetaLeft' : code === 'MetaLeft' || code === 'MetaRight' ? 'ControlLeft' : code;
+    }
     if (cfg('metaAsCtrl') && (code === 'MetaLeft' || code === 'MetaRight')) return code === 'MetaLeft' ? 'ControlLeft' : 'ControlRight';
     return code;
   };
@@ -1580,9 +1634,11 @@
     if (!e.code) return;
     if (kcActive() && kcKey(e)) return;
     e.preventDefault();
-    const code = mapCode(e.code, e);
-    const ctrl = e.ctrlKey || (cfg('metaAsCtrl') && e.metaKey);
-    if (code === 'KeyV' && ctrl && !e.altKey && !e.repeat && cfg('clipboardSync') !== false && navigator.clipboard && navigator.clipboard.readText) {
+    // AltGr arrives as left Ctrl plus right Alt. A Mac needs only the Option key, or "@" becomes a shortcut.
+    if (macHost && e.key === 'AltGraph') for (const c of ['MetaLeft', 'ControlLeft']) if (S.pressed.delete(c)) sendInput(['k', c, 0]);
+    const code = mapCode(e.code);
+    const paste = macHost ? S.pressed.has('MetaLeft') || S.pressed.has('MetaRight') : e.ctrlKey || (cfg('metaAsCtrl') && e.metaKey);
+    if (code === 'KeyV' && paste && !e.altKey && !e.repeat && cfg('clipboardSync') !== false && navigator.clipboard && navigator.clipboard.readText) {
       pasteThenSend();
       return;
     }
@@ -1591,7 +1647,9 @@
   }, true);
   addEventListener('keyup', e => {
     if (KC.held.has(e.code)) { e.preventDefault(); KC.held.delete(e.code); kcPush(); return; }
-    const code = mapCode(e.code, e);
+    // Mac browsers don't say when a key goes up while ⌘ is held, so letting go of ⌘ lets go of the rest.
+    if (isMac && /^Meta/.test(e.code)) for (const c of [...S.pressed]) if (!/^(Control|Shift|Alt|Meta)/.test(c)) { S.pressed.delete(c); sendInput(['k', c, 0]); }
+    const code = mapCode(e.code);
     if (!S.pressed.has(code)) return;
     e.preventDefault();
     S.pressed.delete(code);
@@ -1869,7 +1927,8 @@
     { id: 'stats', label: 'Stats overlay', icon: 'activity', on: () => cfg('stats') !== 'off', title: 'Stats overlay (Ctrl+Alt+Shift+S)' },
     { id: 'fullscreen', label: 'Full screen', icon: () => (document.fullscreenElement ? 'shrink' : 'expand'), title: 'Full screen (Ctrl+Alt+Shift+F)' },
     { id: 'profiles', label: 'Profiles', icon: 'layers', when: () => profileList().length > 1, title: () => `Profile: ${activeProfile().name}` },
-    { id: 'pcpower', label: 'PC power and fixes', icon: 'restart', when: () => S.control, title: 'Restart or sleep this PC' },
+    macHost ? { id: 'pcpower', label: 'Unfreeze and restart', icon: 'restart', when: () => S.control }
+      : { id: 'pcpower', label: 'PC power and fixes', icon: 'restart', when: () => S.control, title: 'Restart or sleep this PC' },
     { id: 'settings', label: 'Settings', icon: 'sliders', locked: true },
     { id: 'pin', label: 'Keep the toolbar open', icon: 'pin', on: () => pinned(), title: () => (pinned() ? 'Toolbar kept open (click to let it hide)' : 'Keep the toolbar open') },
     { id: 'sep3', label: 'Divider', sep: true },
@@ -2102,11 +2161,13 @@
     ['pip', 'Picture-in-picture'], ['pin', 'Keep the toolbar open'], ['nextscreen', 'Next screen'], ['unfreeze', 'Unfreeze'],
     ['close-front', 'Force-close the app in front'], ['desktop', 'Show the desktop'], ['restart-stream', 'Restart the stream'],
     ['profile', 'Switch to a profile'], ['preset', 'Quality preset'],
-  ];
+  ].filter(([id]) => !macHost || !['close-front', 'desktop', 'keycontroller'].includes(id));
   const MOD_CODES = { Ctrl: 'ControlLeft', Alt: 'AltLeft', Shift: 'ShiftLeft', Win: 'MetaLeft' };
   const MOD_OF = { ControlLeft: 'Ctrl', AltLeft: 'Alt', ShiftLeft: 'Shift', MetaLeft: 'Win' };
+  // What those keys are called on the computer being streamed.
+  const MOD_NAME = macHost ? { Ctrl: 'Control', Alt: 'Option', Shift: 'Shift', Win: 'Command' } : { Ctrl: 'Ctrl', Alt: 'Alt', Shift: 'Shift', Win: 'Win' };
   const draftKeys = d => [...['Ctrl', 'Alt', 'Shift', 'Win'].filter(m => d.mods.includes(m)).map(m => MOD_CODES[m]), ...(d.key ? [d.key] : [])];
-  const keysText = keys => keys.map(k => MOD_OF[k] || keyName(k)).join(' + ');
+  const keysText = keys => keys.map(k => MOD_NAME[MOD_OF[k]] || keyName(k)).join(' + ');
   const appName = id => ((S.launchApps || []).find(a => a.id === id) || {}).name || '';
   function buttonSummary(b) {
     let s = '';
@@ -2156,9 +2217,9 @@
     if (d.kind === 'keys') {
       const listening = S.hkBinding === 'be-key';
       const keys = draftKeys(d);
-      what = `<div class="chips c4">${['Ctrl', 'Alt', 'Shift', 'Win'].map(m => `<button class="chip-btn ${d.mods.includes(m) ? 'active' : ''}" data-be-mod="${m}">${m}</button>`).join('')}</div>
+      what = `<div class="chips c4">${['Ctrl', 'Alt', 'Shift', 'Win'].map(m => `<button class="chip-btn ${d.mods.includes(m) ? 'active' : ''}" data-be-mod="${m}">${MOD_NAME[m]}</button>`).join('')}</div>
         <button class="kb-key wide${listening ? ' listening' : ''}${d.key ? '' : ' empty'}" data-be-key="1">${listening ? 'Press a key…' : d.key ? esc(keyName(d.key)) : 'Click, then press the main key'}</button>
-        <p class="help">${keys.length ? `Sends <b>${esc(keysText(keys))}</b> to the PC.` : 'Pick Ctrl, Alt, Shift or Win, then the main key.'} Win works here even though this device's own Windows key can't be sent.</p>`;
+        <p class="help">${keys.length ? `Sends <b>${esc(keysText(keys))}</b> to the PC.` : `Pick ${MOD_NAME.Ctrl}, ${MOD_NAME.Alt}, ${MOD_NAME.Shift} or ${MOD_NAME.Win}, then the main key.`}${macHost ? '' : ' Win works here even though this device\'s own Windows key can\'t be sent.'}</p>`;
     } else if (d.kind === 'text') {
       what = `<textarea id="be-text" maxlength="2000" placeholder="Text to type on the PC" spellcheck="false">${esc(d.text)}</textarea><p class="help">Typed into whatever is in front on the PC, like a chat box.</p>`;
     } else if (d.kind === 'app') {
@@ -2333,12 +2394,12 @@
           ${p.id === 'default' ? '' : `<button class="tb-btn" data-prof-del="${esc(p.id)}" title="Delete">${icon('trash')}</button>`}</div>`).join('')}</div>
         <div class="row tight" style="margin-top:10px"><input type="text" id="prof-new" placeholder="New profile, e.g. GTA 6" maxlength="24" spellcheck="false"><button class="btn small" data-prof-new="1">Add</button></div>
         <p class="help">A new profile starts as a copy of the one in use.</p></div>
-      <div class="setting"><label class="title">Use "${esc(cur.name)}" while these apps are in front on the PC</label>
+      ${macHost ? '' : `<div class="setting"><label class="title">Use "${esc(cur.name)}" while these apps are in front on the PC</label>
         <div class="tags">${(cur.apps || []).map(a => `<span class="tag">${esc(a)}<button data-prof-app-del="${esc(a)}" title="Remove">${icon('x')}</button></span>`).join('') || '<span class="help">None yet.</span>'}</div>
         <div class="row tight" style="margin-top:8px"><input type="text" id="prof-app" placeholder="Program name, e.g. GTA5.exe" spellcheck="false"><button class="btn small" data-prof-app-add="1">Add</button></div>
         <p class="help" id="front-now">${frontNowHtml()}</p></div>
       <div class="setting"><label class="switch"><span>Switch profiles by themselves</span><input type="checkbox" data-prof-auto="1" ${P.auto !== false ? 'checked' : ''}></label>
-        <p class="help">When an app from a profile's list comes to the front on the PC, that profile is used. A few seconds after it leaves, the one from before comes back.</p></div>
+        <p class="help">When an app from a profile's list comes to the front on the PC, that profile is used. A few seconds after it leaves, the one from before comes back.</p></div>`}
       <div class="setting"><label class="title">Share</label>
         <div class="row"><button class="btn small" data-prof-share="1">${icon('copy')}Copy "${esc(cur.name)}" as a code</button></div>
         <div class="row tight" style="margin-top:8px"><input type="text" id="prof-code" placeholder="Paste a profile code from a friend" spellcheck="false"><button class="btn small" data-prof-import="1">Add</button></div>
@@ -2416,7 +2477,7 @@
   }
   function tpMarkSel() { for (const g of $('#tpad').querySelectorAll('[data-g]')) g.classList.toggle('sel', g.dataset.g === TPE.sel); }
   function tpLayoutHtml() {
-    if (!isTouch) return '';
+    if (!isTouch || macHost) return '';
     return `<div class="setting"><label class="title">On-screen controller layout</label>
         <div class="row"><button class="btn" data-tp-edit="1">${icon('hand')}Move and resize</button><button class="btn" data-tp-reset="1">Reset</button></div>
         <p class="help">Drag each group of buttons where your thumbs want them, and make any group bigger or smaller.</p></div>
@@ -3155,7 +3216,20 @@
   }
 
   // ------------------------------------------------------------ popovers
-  const KEYS = [
+  const KEYS = macHost ? [
+    ['Switch app', ['MetaLeft', 'Tab'], '⌘ Tab'],
+    ['Spotlight search', ['MetaLeft', 'Space'], '⌘ Space'],
+    ['Mission Control', ['ControlLeft', 'ArrowUp'], '⌃ ↑'],
+    ['Force Quit', ['AltLeft', 'MetaLeft', 'Escape'], '⌥ ⌘ Esc'],
+    ['Close window', ['MetaLeft', 'KeyW'], '⌘ W'],
+    ['Quit app', ['MetaLeft', 'KeyQ'], '⌘ Q'],
+    ['Show desktop', ['F11'], 'F11'],
+    ['Screenshot tool', ['ShiftLeft', 'MetaLeft', 'Digit5'], '⇧ ⌘ 5'],
+    ['Copy', ['MetaLeft', 'KeyC'], '⌘ C'],
+    ['Paste', ['MetaLeft', 'KeyV'], '⌘ V'],
+    ['Undo', ['MetaLeft', 'KeyZ'], '⌘ Z'],
+    ['Select all', ['MetaLeft', 'KeyA'], '⌘ A'],
+  ] : [
     ['Task Manager', ['ControlLeft', 'ShiftLeft', 'Escape'], 'Ctrl+Shift+Esc'],
     ['Windows key', ['MetaLeft'], 'Win'],
     ['Show desktop', ['MetaLeft', 'KeyD'], 'Win+D'],
@@ -3209,7 +3283,7 @@
     } else if (kind === 'keys') {
       html = '<h4>Send keys</h4>' + KEYS.map((k, i) => `<button class="menu-item" data-key="${i}"><span>${k[0]}</span><kbd>${k[2]}</kbd></button>`).join('')
         + `<h4>Keys</h4><div class="keypad">${PAD.map((k, i) => `<button class="key" data-pad="${i}">${k[0]}</button>`).join('')}</div>
-        <p class="pop-note">Ctrl+Alt+Del can't be sent by any app. Use Task Manager instead.</p>`;
+        ${macHost ? '' : '<p class="pop-note">Ctrl+Alt+Del can\'t be sent by any app. Use Task Manager instead.</p>'}`;
     } else if (kind === 'clipboard') {
       const canRead = !!(navigator.clipboard && navigator.clipboard.readText);
       html = `<h4>Clipboard</h4>
@@ -3237,17 +3311,15 @@
       html = `<h4>${esc((S.welcome && S.welcome.appName) || 'Beam Remote')}</h4>
         <button class="menu-item" data-power="disconnect"><span>Disconnect</span><small>PC keeps running</small></button>
         <button class="menu-item" data-power="signout"><span>Sign out</span><small>Needs the password next time</small></button>
-        <p class="pop-note">Restart or sleep this PC with the ${icon('restart')} button.</p>`;
+        ${macHost ? '' : `<p class="pop-note">Restart or sleep this PC with the ${icon('restart')} button.</p>`}`;
     } else if (kind === 'pcpower') {
       const allowed = S.restart && S.restart.allowed;
       html = `<h4>Stuck?</h4>
         ${FIXES.map(([id, label, , note]) => `<button class="menu-item" data-fix="${id}"><span>${label}</span>${hotkeyOf(id) ? `<kbd>${esc(comboText(hotkeyOf(id)))}</kbd>` : `<small>${note}</small>`}</button>`).join('')}
-        <h4>This PC</h4>
-        <button class="menu-item" data-pc="stream"><span>Restart the stream</span><small>Fixes a frozen or black picture</small></button>
-        <button class="menu-item" data-pc="app"><span>Restart Beam Remote</span><small>On the PC, back in seconds</small></button>
+        ${macHost ? '' : '<h4>This PC</h4>'}
         ${allowed ? `<button class="menu-item" data-power="sleep"><span>Sleep until…</span><small>Wakes up by itself</small></button>
-        <button class="menu-item" data-power="restart"><span>Restart this PC</span><small>Comes back by itself</small></button>`
-          : '<p class="pop-note">Sleeping or restarting this PC from here is turned off in the app on the PC (Power & sign-in).</p>'}`;
+        <button class="menu-item" data-power="restart"><span>Restart this PC</span><small>${S.restart.autoSignIn ? 'Comes back by itself' : 'Someone has to sign in after'}</small></button>`
+          : macHost ? '' : '<p class="pop-note">Sleeping or restarting this PC from here is turned off in the app on the PC (Power & sign-in).</p>'}`;
     } else if (kind === 'sleep') {
       html = sleepHtml();
     } else if (kind === 'profiles') {
@@ -3311,7 +3383,7 @@
     else if (d.key != null) { sendInput(['c', KEYS[+d.key][1]]); }
     else if (d.pad != null) { sendInput(['c', [PAD[+d.pad][1]]]); }
     else if (d.clip === 'send') {
-      try { const text = await navigator.clipboard.readText(); if (text) { send({ t: 'clipboard', text: text.slice(0, 100000) }); toast('Clipboard sent. Press Ctrl+V on the PC to paste.'); } else toast('Your clipboard is empty.'); } catch { toast('The browser did not allow reading the clipboard.', 'error'); }
+      try { const text = await navigator.clipboard.readText(); if (text) { send({ t: 'clipboard', text: text.slice(0, 100000) }); toast(macHost ? 'Clipboard sent. Press ⌘V to paste it on the Mac.' : 'Clipboard sent. Press Ctrl+V on the PC to paste.'); } else toast('Your clipboard is empty.'); } catch { toast('The browser did not allow reading the clipboard.', 'error'); }
       closePop();
     } else if (d.clip === 'get') {
       try { await navigator.clipboard.writeText(S.remoteClipboard); toast('Copied.'); } catch { toast('The browser did not allow writing the clipboard.', 'error'); }
@@ -3326,11 +3398,6 @@
     else if (d.power === 'sleep') { closePop(); togglePop('sleep', $('#toolbar [data-act="pcpower"]') || b); }
     else if (d.fix) { closePop(); runFix(d.fix); }
     else if (d.profUse) { closePop(); if (switchProfile(d.profUse)) toast(`Profile: ${activeProfile().name}`); }
-    else if (d.pc === 'stream') { closePop(); toast('Restarting the stream…'); send({ t: 'recapture' }); restartTransport('manual'); }
-    else if (d.pc === 'app') {
-      closePop();
-      if (confirm('Restart Beam Remote on the PC?\n\nThe stream stops for a few seconds and this page reconnects by itself. Remote access stays on.')) send({ t: 'restart-app' });
-    }
     else if (d.sleepFor) { setSleepTime(Date.now() + Number(d.sleepFor) * 60000); }
     else if (d.sleep === 'go') confirmSleep();
   });
@@ -3364,7 +3431,7 @@
   // ------------------------------------------------------------ settings drawer
   const TABS = [
     ['stream', 'Stream'], ['controls', 'Controls'], ['controller', 'Controller'], ['display', 'Picture'], ['look', 'Look'], ['toolbar', 'Toolbar'], ['profiles', 'Profiles'], ['about', 'About'],
-  ];
+  ].filter(([id]) => !macHost || id !== 'controller'); // no virtual controllers on a Mac
   const TAB_KEYS = {
     stream: ['client.latency', 'stream.resolution', 'stream.fps', 'stream.bitrateKbps', 'stream.codec', 'stream.audio', 'stream.audioQuality', 'stream.contentHint', 'stream.degradation', 'client.autoQuality'],
     controls: ['client.mouseMode', 'client.touchMode', 'client.localCursor', 'client.scrollSpeed', 'client.invertScroll', 'client.clipboardSync', 'client.controllerVibration', 'client.touchController'],
@@ -3373,6 +3440,7 @@
     overlay: ['client.stats', 'client.statsPosition'],
     toolbar: ['client.toolbar'],
   };
+  if (macHost) { TAB_KEYS.controls = TAB_KEYS.controls.filter(k => !/Controller/i.test(k)); TAB_KEYS.controller = []; }
 
   function openPanel(tab) {
     if (tab) S.panelTab = tab;
@@ -3442,12 +3510,13 @@
     } else if (tab === 'controls') {
       body += TAB_KEYS.controls.map(settingHtml).join('');
       body += tpLayoutHtml();
-      body += `<div class="setting"><label class="switch"><span>Use ⌘ Command as Ctrl (Mac keyboards)</span><input type="checkbox" data-key="client.metaAsCtrl" ${cfg('metaAsCtrl') ? 'checked' : ''}></label></div>`;
+      if (!macHost) body += `<div class="setting"><label class="switch"><span>Use ⌘ Command as Ctrl (Mac keyboards)</span><input type="checkbox" data-key="client.metaAsCtrl" ${cfg('metaAsCtrl') ? 'checked' : ''}></label></div>`;
+      else if (!isMac || cfg('ctrlAsCmd')) body += `<div class="setting"><label class="switch"><span>Use Ctrl as ⌘ Command</span><input type="checkbox" data-key="client.ctrlAsCmd" ${cfg('ctrlAsCmd') ? 'checked' : ''}></label><p class="help">Ctrl+C copies and Ctrl+V pastes on the Mac. The Windows key works as Control, and so does the right Ctrl key.</p></div>`;
       body += hotkeysHtml();
       body += `<div class="setting"><label class="title">Shortcuts</label><div class="kv">
         <span>Ctrl+Alt+Shift+M</span><b>Show the toolbar (or use the tab at the top)</b><span>Ctrl+Alt+Shift+S</span><b>Cycle the stats overlay</b>
         <span>Ctrl+Alt+Shift+F</span><b>Full screen</b><span>Ctrl+Alt+Shift+P</span><b>Save a screenshot</b>
-        <span>Ctrl+Alt+Shift+R</span><b>Start or stop recording a clip</b><span>Ctrl+Alt+Shift+G</span><b>Keyboard and mouse as a controller</b><span>Esc</span><b>Release a locked mouse</b></div>
+        <span>Ctrl+Alt+Shift+R</span><b>Start or stop recording a clip</b>${macHost ? '' : '<span>Ctrl+Alt+Shift+G</span><b>Keyboard and mouse as a controller</b>'}<span>Esc</span><b>Release a locked mouse</b></div>
         ${isTouch ? `<p class="help">Touchpad: drag to move · tap to click · double-tap and drag to drag · two-finger tap or long press for right-click · two fingers to scroll · pinch to zoom · tap the tab at the top, or three-finger tap, for the toolbar.</p>` : ''}</div>`;
     } else if (tab === 'controller') {
       body += controllerTabHtml();
@@ -3510,8 +3579,8 @@
     const TAB_HITS = [
       ['look', 'Look', 'Theme, colours, opacity, corners, icon style, cursor', 'look theme themes colour colours color colors dark light accent icon icons opacity transparent see through corner corners round cursor style skin'],
       ['toolbar', 'Toolbar', 'Where it sits, size, which buttons, their order and icons, your own buttons', 'toolbar bar position left right top bottom size icon icons button buttons custom macro macros shortcut shortcuts order hide hidden move'],
-      ['profiles', 'Profiles', 'Setups per game that switch by themselves; share them as codes', 'profile profiles game games switch auto automatic share code preset setup'],
-      ...(isTouch ? [['controls', 'On-screen controller layout', 'Move, resize and fade the on-screen controller', 'controller layout move resize touch phone opacity buttons']] : []),
+      ['profiles', 'Profiles', macHost ? 'Setups you can switch between; share them as codes' : 'Setups per game that switch by themselves; share them as codes', 'profile profiles game games switch auto automatic share code preset setup'],
+      ...(isTouch && !macHost ? [['controls', 'On-screen controller layout', 'Move, resize and fade the on-screen controller', 'controller layout move resize touch phone opacity buttons']] : []),
     ];
     const tabs = TAB_HITS.filter(([, , , hay]) => words.every(w => hay.includes(w)));
     html = tabs.map(([id, label, note]) => `<button class="menu-item" data-goto-tab="${id}" style="margin-top:6px"><span>${esc(label)}</span><small>${esc(note)}</small></button>`).join('') + html;
@@ -3815,6 +3884,7 @@
       ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Left Alt', AltRight: 'Right Alt', MetaLeft: 'Windows', MetaRight: 'Windows',
       ArrowUp: 'Up arrow', ArrowDown: 'Down arrow', ArrowLeft: 'Left arrow', ArrowRight: 'Right arrow', CapsLock: 'Caps Lock', Backquote: '`', Minus: '-', Equal: '=',
       BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', PageUp: 'Page Up', PageDown: 'Page Down' };
+    if (macHost && /^(Meta|Alt|Control)/.test(code)) return { Meta: 'Command', Alt: 'Option', Control: 'Control' }[code.replace(/Left$|Right$/, '')];
     if (named[code]) return named[code];
     let m;
     if ((m = /^Key([A-Z])$/.exec(code)) || (m = /^Digit(\d)$/.exec(code))) return m[1];
@@ -3914,6 +3984,7 @@
     if (!tick && KC.timer) { clearInterval(KC.timer); KC.timer = 0; KC.rs = [0, 0]; KC.hist = []; }
   }
   function toggleKeyController() {
+    if (macHost) { toast('Controllers don\'t work on a Mac yet.'); return; }
     if (!S.controllers || !S.controllers.allowed) { toast('Controllers are turned off on this PC. They can be turned on in the app on the PC, under Controllers.'); return; }
     setClient('keyController', cfg('keyController') !== true);
     if (cfg('keyController') !== true) toast('Keyboard controller off. Keys type on the PC again.');

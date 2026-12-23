@@ -1,0 +1,97 @@
+# Builds the Mac app on GitHub's Macs, because a Mac app can only be made on a Mac, and tries it there
+# (scripts/mac-check.js). Nothing is published: the .dmg files and pictures of the tests can be downloaded
+# from the run's page for two weeks. Publish them with: npm run release -- --mac=<folder with both .dmg files>
+name: Mac app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and try (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each one is made on its own kind of Mac: the keyboard and mouse library only installs for the Mac it's on.
+        include:
+          - { arch: arm64, os: macos-26 }
+          - { arch: x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - name: Try the app from source
+        run: node scripts/mac-check.js source
+      - name: Build
+        if: always()
+        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: beam-remote-mac-${{ matrix.arch }}
+          path: dist/*.dmg
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: check-source-${{ matrix.arch }}
+          path: mac-check/
+          retention-days: 14
+
+  # On a second Mac, because the app isn't signed with a paid Apple account: it has to open somewhere else too.
+  open:
+    name: Open on another Mac (${{ matrix.arch }})
+    needs: build
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15 }
+          - { arch: x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: beam-remote-mac-${{ matrix.arch }}
+          path: download
+      - name: Install it from the .dmg
+        run: |
+          mkdir -p mac-check /tmp/beam-dmg
+          hdiutil attach download/*.dmg -nobrowse -readonly -mountpoint /tmp/beam-dmg
+          ls -la /tmp/beam-dmg
+          ditto "/tmp/beam-dmg/Beam Remote.app" "/Applications/Beam Remote.app"
+          hdiutil detach /tmp/beam-dmg
+      - name: Try the finished app
+        run: node scripts/mac-check.js app "/Applications/Beam Remote.app"
+      - name: Open it like a download, to see what macOS says
+        if: always()
+        run: |
+          xattr -rw com.apple.quarantine "0083;65a00000;Safari;" "/Applications/Beam Remote.app"
+          spctl --status || true
+          spctl --assess --verbose=4 "/Applications/Beam Remote.app" || true
+          open "/Applications/Beam Remote.app" || true
+          sleep 8
+          screencapture -x mac-check/opened-like-a-download.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: check-app-${{ matrix.arch }}
+          path: mac-check/
+          retention-days: 14

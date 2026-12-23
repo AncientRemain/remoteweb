@@ -11,11 +11,12 @@
     "start": "electron .",
     "icons": "node scripts/make-icon.js",
     "build:audio": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe /nologo /optimize /target:exe /out:assets\\beam-audio.exe tools\\beam-audio\\Program.cs",
-    "test": "node --test test/core.test.js test/cloudflare.test.js test/audio.test.js test/server.test.js test/gamepad.test.js test/license.test.js test/fixes.test.js",
+    "test": "node --test test/core.test.js test/cloudflare.test.js test/audio.test.js test/server.test.js test/gamepad.test.js test/license.test.js test/fixes.test.js test/power.test.js test/mac.test.js",
     "dist": "electron-builder --win nsis",
     "dist:dir": "electron-builder --win --dir",
     "release": "node scripts/release.js",
-    "build:pad": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe /nologo /optimize /target:exe /out:assets\\beam-pad.exe tools\\beam-pad\\Program.cs"
+    "build:pad": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe /nologo /optimize /target:exe /out:assets\\beam-pad.exe tools\\beam-pad\\Program.cs",
+    "dist:mac": "electron-builder --mac --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
@@ -69,6 +70,29 @@
         "repo": "remoteweb",
         "releaseType": "release"
       }
-    ]
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon-512.png",
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "files": [
+        "!assets/*.exe"
+      ],
+      "artifactName": "Beam-Remote-Mac-${arch}-${version}.${ext}",
+      "extendInfo": {
+        "NSAudioCaptureUsageDescription": "Beam Remote streams this Mac's sound to the devices you connect.",
+        "NSLocalNetworkUsageDescription": "Devices on your Wi-Fi connect straight to this Mac for the fastest picture."
+      }
+    }
   }
 }

@@ -3,10 +3,12 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const fixes = require('./fixes');
+const power = require('./power');
 const { spawn, execFile, execFileSync } = require('child_process');
 const {
-  app, BrowserWindow, Tray, Menu, ipcMain, session, desktopCapturer, screen, shell,
+  app, BrowserWindow, Tray, systemPreferences, Menu, ipcMain, session, desktopCapturer, screen, shell,
   powerSaveBlocker, powerMonitor, Notification, clipboard, nativeImage, dialog, nativeTheme,
 } = require('electron');
 
@@ -40,6 +42,8 @@ const boost = require('./boost');
 const { Gamepads, installDriver: installPadDriver } = require('./gamepad');
 const { License } = require('./license');
 const QRCode = require('qrcode');
+const { MAC, WINDOWS } = require('./platform');
+const words = MAC ? require('../web/mac').text : s => s; // "this PC" -> "this Mac" in notifications
 
 const APP_DIR = path.join(__dirname, '..', '..');
 const WEB_DIR = path.join(APP_DIR, 'src', 'web');
@@ -77,8 +81,9 @@ process.on('unhandledRejection', e => logError('unhandledRejection', e));
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', (e, argv) => { if (!(argv || []).includes('--woke')) showWindow(); });
-  app.setAppUserModelId('app.beamremote.desktop');
+  // Started again by Windows (at sign-in, after a restart or a timed wake): keep the window as it is.
+  app.on('second-instance', (e, argv) => { if (!(argv || []).some(a => a === '--woke' || a === '--hidden')) showWindow(); });
+  if (process.platform === 'win32') app.setAppUserModelId('app.beamremote.desktop');
   app.whenReady().then(boot).catch(e => {
     dialog.showErrorBox('Beam Remote could not start', String(e && e.stack || e));
     app.exit(1);
@@ -117,7 +122,7 @@ async function boot() {
   sysAudio.on('log', line => dbg('[audio]', line));
 
   server = new StreamServer({
-    config, auth, webDir: WEB_DIR, assetsDir: ASSETS, userDir: USER_DIR, version: VERSION, getWelcome: welcomeFor,
+    config, auth, webDir: WEB_DIR, assetsDir: ASSETS, userDir: USER_DIR, version: VERSION, getWelcome: welcomeFor, mac: MAC,
   });
   server.isActivated = () => license.activated;
   server.isStreaming = () => config.get('app.streaming') !== false;
@@ -155,7 +160,7 @@ async function boot() {
   pads.on('pad', p => server.send(p.clientId, { t: 'pad', i: p.index, player: p.player || 0, error: p.error || null }));
   pads.on('rumble', r => server.send(r.clientId, { t: 'rumble', i: r.index, l: r.large, s: r.small }));
   pads.on('status', () => { server.broadcast({ t: 'controllers', ...controllersInfo() }); sendToWindow('beam:status', status()); });
-  setTimeout(() => pads.recheck(), 5000); // finds out whether the driver is installed
+  if (!MAC) setTimeout(() => pads.recheck(), 5000); // finds out whether the driver is installed
 
   cover = new PrivacyScreen({
     appDir: APP_DIR, userDir: USER_DIR, log: dbg,
@@ -182,7 +187,7 @@ async function boot() {
   });
 
   updater = new Updater({
-    app, version: VERSION, log: dbg,
+    app, version: VERSION, log: dbg, openPage: openExternal,
     getMode: () => config.get('app.updates'),
     // Someone streaming, or you working in this window right now: don't restart under them.
     isBusy: () => server.clients.size > 0 || !!(win && !win.isDestroyed() && win.isVisible() && win.isFocused()),
@@ -216,8 +221,15 @@ async function boot() {
   screen.on('display-removed', () => { sendToWindow('beam:state', state()); input.refreshVirtual(); cover.update(); });
   screen.on('display-metrics-changed', () => { input.refreshVirtual(); cover.update(); });
 
+  // Without this menu, copy, paste and quit shortcuts don't work in a Mac app.
+  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
   createTray();
-  if (!(startHidden || config.get('app.startMinimized'))) showWindow();
+  const atLogin = MAC && app.getLoginItemSettings().wasOpenedAtLogin;
+  if (!(startHidden || atLogin || config.get('app.startMinimized'))) showWindow();
+  if (MAC) {
+    watchMacPermissions();
+    app.on('activate', showWindow); // the Dock icon was clicked
+  }
   applyLoginItem();
   input.setOptions({ blockWinKey: config.get('security.blockWinKey') });
   if (!input.available()) console.error('Input injection unavailable:', input.loadError());
@@ -236,6 +248,7 @@ async function boot() {
   const streamingOn = config.get('app.streaming') !== false || license.kind === 'hub';
   if ((config.get('network.tunnelAutoStart') || tunnelWasOn) && config.get('network.tunnel') !== 'none' && auth.passwordSet && streamingOn) startTunnel();
   powerMonitor.on('resume', onResume);
+  refreshPower().then(() => sendToWindow('beam:state', state()));
 
   setInterval(tick, 1000);
   setInterval(adaptBitrate, 2000);
@@ -303,6 +316,35 @@ async function startServer() {
   sendToWindow('beam:status', status());
 }
 
+// ------------------------------------------------------------------ Mac permissions
+// macOS asks the user before an app may see the screen or use the keyboard and mouse. Both are
+// switched on in System Settings; this only opens the right page and notices when it's done.
+function macPermissions() {
+  if (process.platform !== 'darwin') { // a copy only pretending to be on a Mac (platform.js)
+    const ok = String(process.env.BEAM_TEST_MACPERMS || '');
+    return { screen: ok.includes('screen'), accessibility: ok.includes('accessibility') };
+  }
+  return { screen: systemPreferences.getMediaAccessStatus('screen') === 'granted', accessibility: systemPreferences.isTrustedAccessibilityClient(false) };
+}
+function openMacPermission(which) {
+  if (!MAC || !['screen', 'accessibility'].includes(which)) return false;
+  if (process.platform !== 'darwin') { console.log('[mac permission]', which); return true; }
+  // Asking once puts Beam Remote on that page's list.
+  if (which === 'screen') screenSources(); else systemPreferences.isTrustedAccessibilityClient(true);
+  shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${which === 'screen' ? 'ScreenCapture' : 'Accessibility'}`);
+  return true;
+}
+function watchMacPermissions() {
+  let last = JSON.stringify(macPermissions());
+  setInterval(() => {
+    const now = JSON.stringify(macPermissions());
+    if (now === last) return;
+    last = now;
+    sendToWindow('beam:state', state());
+    for (const c of server.clients.values()) server.send(c.id, { t: 'config', ...welcomeFor(c) });
+  }, 3000);
+}
+
 // ------------------------------------------------------------------ displays & capture
 function displayList() {
   const primary = screen.getPrimaryDisplay();
@@ -341,6 +383,11 @@ function setupCaptureHandler() {
       try { callback(streams); } catch (e) { if (!/no video stream was provided/i.test(e.message)) logError('capture reply', e); }
     };
     try {
+      if (MAC && !macPermissions().screen) {
+        screenSources(); // puts Beam Remote on the list in System Settings
+        server.broadcast({ t: 'error', code: 'no-screen', message: 'macOS hasn\'t let Beam Remote see the screen yet. On the Mac, open System Settings, Privacy & Security, Screen Recording, turn on Beam Remote, then reopen it.' });
+        return reply({});
+      }
       const d = currentDisplay();
       let sources = await screenSources();
       if (!sources.length) {
@@ -361,8 +408,10 @@ function setupCaptureHandler() {
         server.broadcast({ t: 'error', code: 'no-screen', message: 'Your PC\'s screen is off and couldn\'t be woken up. It may be switched off at the monitor.' });
         return reply({});
       }
-      try { input.setTarget(screen.dipToScreenRect(null, d.bounds)); } catch { input.setTarget(null); }
-      reply({ video: src }); // sound comes from the beam-audio helper instead
+      // Macs place the pointer in points, Windows in real pixels.
+      try { input.setTarget(process.platform === 'darwin' ? d.bounds : screen.dipToScreenRect(null, d.bounds)); } catch { input.setTarget(null); }
+      // Windows sound comes from the beam-audio helper instead.
+      reply(MAC && request.audioRequested ? { video: src, audio: 'loopback' } : { video: src });
     } catch (e) {
       logError('capture handler', e);
       reply({});
@@ -398,13 +447,14 @@ function updateWsIdle() {
   const idle = ws.length > 0 && ws.every(x => x.paused);
   if (idle !== wsIdle) { wsIdle = idle; capSend('cap:ws-idle', { idle }); }
 }
-function pushCaptureConfig() { capSend('cap:config', { settings: live, ice: config.get('network.iceServers') }); updateAudio(); }
+// soundWithPicture: a Mac hands its sound over with the picture; Windows has the beam-audio helper.
+function pushCaptureConfig() { capSend('cap:config', { settings: live, ice: config.get('network.iceServers'), soundWithPicture: MAC }); updateAudio(); }
 
 // System sound runs only while someone is actually streaming with sound on.
 function updateAudio() {
   if (!sysAudio || !server) return;
   const streaming = [...server.clients.values()].some(c => c.transport);
-  if (streaming && live.audio !== 'off') sysAudio.start({ mute: live.audio === 'loopbackWithMute' });
+  if (streaming && live.audio !== 'off' && !MAC) sysAudio.start({ mute: live.audio === 'loopbackWithMute' });
   else sysAudio.stop();
   updatePriority(); // the helper may have a new process
 }
@@ -464,7 +514,7 @@ function handleInput(c, ev) {
 
 // gc = controller connected, g = its full state, gd = disconnected.
 function handlePad(c, ev) {
-  if (!config.get('security.allowControllers')) return;
+  if (MAC || !config.get('security.allowControllers')) return;
   if (process.env.BEAM_PAD_DRYRUN) { console.log('[pad]', JSON.stringify(ev)); return; }
   if (ev[0] === 'gc') pads.connect(c.id, ev[1], ev[2]);
   else if (ev[0] === 'g') pads.update(c.id, ev[1], ev[2], ev.slice(3));
@@ -472,7 +522,7 @@ function handlePad(c, ev) {
 }
 
 function controllersInfo() {
-  return { allowed: !!(config.get('security.allowControl') && config.get('security.allowControllers')), driver: pads ? pads.driver : 'unknown' };
+  return { allowed: !MAC && !!(config.get('security.allowControl') && config.get('security.allowControllers')), driver: pads ? pads.driver : 'unknown' };
 }
 
 // ------------------------------------------------------------------ browser connections
@@ -513,7 +563,7 @@ function welcomeFor(c) {
 // told the program in front (only its .exe name) whenever it changes, while anyone is connected.
 let frontExe = '';
 function frontNow() {
-  if (process.platform !== 'win32' || !fixes.available()) return '';
+  if (!WINDOWS || !fixes.available()) return '';
   try { const w = fixes.foreground(); return (w && w.exe) || ''; } catch { return ''; }
 }
 function watchFront() {
@@ -562,62 +612,46 @@ function applyStreaming() {
 }
 
 // ------------------------------------------------------------------ Windows power settings
-// What remote restarts and timed sleeps need from Windows, read without admin rights. Changing
-// the power plan needs admin, so changes go through Windows' own prompt (one prompt per change).
-const POWER = {
-  SUB_NONE: 'fea3413e-7e05-4911-9a71-700331f1c294', CONSOLELOCK: '0e796bdb-100d-47d6-a2d5-f7d2daa51f51',
-  SUB_SLEEP: '238c9fa8-0aad-41ed-83f4-97be242c8f20', RTCWAKE: 'bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d',
-};
-let powerCache = null, powerCacheAt = 0;
+// What remote restarts and timed sleeps need from Windows (power.js reads it, no admin needed).
+// Changing the power plan needs admin, so changes go through Windows' own prompt, and every change
+// is read back afterwards: "ok" means Windows really has the new value.
+let powerCache = null, powerReading = null;
+// Tests only (copies run from source): a pretend PC, so every state can be seen without changing this one.
+const powerFake = !app.isPackaged && process.env.BEAM_TEST_POWER ? JSON.parse(process.env.BEAM_TEST_POWER) : null;
 
-function regValue(key, name) {
-  try {
-    const out = execFileSync('reg', ['query', key, '/v', name], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
-    const m = new RegExp(`${name}\\s+REG_\\w+\\s+(\\S+)`, 'i').exec(out);
-    return m ? m[1] : null;
-  } catch { return null; }
+const powerSettings = () => (WINDOWS ? powerCache || { supported: true, loading: true } : { supported: false });
+
+// Will Windows really start the app at sign-in? Task Manager's startup list can switch it off separately.
+function startsAtSignIn() {
+  const on = config.get('app.startWithWindows');
+  if (!on || !WINDOWS || !app.isPackaged) return on;
+  try { return app.getLoginItemSettings().executableWillLaunchAtLogin; } catch { return on; }
 }
 
-function powerSettings(fresh = false) {
-  if (process.platform !== 'win32') return { supported: false };
-  if (powerCache && !fresh && Date.now() - powerCacheAt < 30000) return powerCache;
-  const scheme = regValue('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes', 'ActivePowerScheme');
-  const num = v => (v == null ? null : Number(v));
-  // Sign-in after waking: a policy wins; then the power plan; not set = Windows' default (ask).
-  const policyLock = num(regValue(`HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\${POWER.CONSOLELOCK}`, 'ACSettingIndex'));
-  const planLock = scheme ? num(regValue(`HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\${scheme}\\${POWER.SUB_NONE}\\${POWER.CONSOLELOCK}`, 'ACSettingIndex')) : null;
-  const lock = policyLock != null ? policyLock : planLock;
-  let wakeTimers = null, hibernate = false;
-  try {
-    const q = execFileSync('powercfg', ['/q', 'SCHEME_CURRENT', POWER.SUB_SLEEP, POWER.RTCWAKE], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
-    const m = /Current AC Power Setting Index:\s*0x([0-9a-f]+)/i.exec(q);
-    if (m) wakeTimers = parseInt(m[1], 16) !== 0; // 1 = on, 2 = important ones only
-  } catch { /* unknown */ }
-  try {
-    const a = execFileSync('powercfg', ['/a'], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
-    hibernate = /^\s+Hibernate\s*$/im.test(a.split(/not available/i)[0]);
-  } catch { /* unknown */ }
-  powerCache = {
-    supported: true,
-    autoSignIn: autoSignIn(),
-    signInOnWake: lock == null ? true : lock !== 0,
-    signInOnWakeLocked: policyLock != null,
-    wakeTimers: wakeTimers !== false,
-    hibernate,
-  };
-  powerCacheAt = Date.now();
-  return powerCache;
+// fresh: after a change, so a reading that began before it doesn't count.
+async function refreshPower(fresh = false) {
+  if (fresh && powerReading) await powerReading.catch(() => {});
+  if (!powerReading) {
+    powerReading = (powerFake ? Promise.resolve({ supported: true, ...powerFake }) : power.read()).then(read => {
+      const p = { starts: startsAtSignIn(), ...read };
+      const changed = JSON.stringify(p) !== JSON.stringify(powerCache);
+      powerCache = p;
+      if (changed && server) for (const c of server.clients.values()) server.send(c.id, { t: 'power', restart: restartInfo(c) });
+      return p;
+    }).finally(() => { powerReading = null; });
+  }
+  return powerReading;
 }
 
 // Runs powercfg commands as administrator, behind one Windows prompt. 'ok', 'cancelled' or 'failed'.
 function runElevated(commands) {
-  if (!app.isPackaged) { console.log('[power] dry run: would run as administrator:', commands.map(a => a.join(' ')).join(' ; ')); return Promise.resolve('dry-run'); }
+  if (!app.isPackaged) { console.log('[power] dry run: would run as administrator:', commands.map(a => a.join(' ')).join(' ; ')); return Promise.resolve(powerFake ? powerFake.answer || 'ok' : 'dry-run'); }
   const ps = s => `'${String(s).replace(/'/g, "''")}'`;
   const script = commands.map(a => `& ${ps(a[0])} ${a.slice(1).map(ps).join(' ')}; if ($LASTEXITCODE) { exit $LASTEXITCODE }`).join('\n') + '\nexit 0';
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   const outer = `try { $p = Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}'; exit $p.ExitCode } catch { exit 1223 }`;
   return new Promise(resolve => {
-    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', outer], { windowsHide: true, timeout: 120000 }, err => {
+    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', outer], { windowsHide: true, timeout: 180000 }, err => {
       if (!err) return resolve('ok');
       resolve(err.code === 1223 ? 'cancelled' : 'failed');
     });
@@ -625,27 +659,60 @@ function runElevated(commands) {
 }
 
 async function setPowerSetting(what, on) {
-  const plan = (sub, setting, value) => [
-    ['powercfg', '/setacvalueindex', 'SCHEME_CURRENT', sub, setting, String(value)],
-    ['powercfg', '/setdcvalueindex', 'SCHEME_CURRENT', sub, setting, String(value)],
-  ];
-  let commands;
-  if (what === 'signInOnWake') commands = plan(POWER.SUB_NONE, POWER.CONSOLELOCK, on ? 1 : 0);
-  else if (what === 'wakeTimers') commands = plan(POWER.SUB_SLEEP, POWER.RTCWAKE, on ? 1 : 0);
-  else if (what === 'remoteReady') commands = [...plan(POWER.SUB_NONE, POWER.CONSOLELOCK, 0), ...plan(POWER.SUB_SLEEP, POWER.RTCWAKE, 1)];
-  else return { result: 'failed', power: powerSettings(true) };
-  commands.push(['powercfg', '/setactive', 'SCHEME_CURRENT']);
-  const result = await runElevated(commands);
-  if (result === 'ok') auth.record('power', `Windows setting changed: ${what === 'remoteReady' ? 'no sign-in after waking, wake timers on' : `${what} ${on ? 'on' : 'off'}`}.`);
-  return { result, power: powerSettings(true) };
+  if (what === 'starts') {
+    startAtSignIn(on);
+    const p = await refreshPower(true);
+    return { result: p.starts === on ? 'ok' : 'unchanged', power: p };
+  }
+  const commands = power.setCommands(what, on);
+  if (!commands.length) return { result: 'failed', power: await refreshPower() };
+  let result = await runElevated(commands);
+  if (powerFake && result === 'ok' && !powerFake.stuck) powerFake[what] = on;
+  const p = await refreshPower(true);
+  if (result === 'ok' && p[what] !== on) result = 'unchanged';
+  if (result === 'ok') auth.record('power', `Windows setting changed: ${what === 'signInOnWake' ? 'sign-in after waking' : 'wake timers'} ${on ? 'on' : 'off'}.`);
+  return { result, power: p };
+}
+
+// Saves the choice and tells Windows again, which also switches it back on in Task Manager's startup list.
+function startAtSignIn(on) {
+  config.update({ 'app.startWithWindows': on });
+  applyLoginItem();
+  if (powerFake && 'starts' in powerFake && !powerFake.stuck) powerFake.starts = on;
+}
+
+// The setup button: everything a restart or a timed sleep needs to come back by itself. Beam
+// Remote's own settings first, then the power plan (one prompt, and only if something is wrong),
+// then Windows' own window for automatic sign-in, the one step that is done in Windows.
+let settingUp = null;
+function powerSetup() {
+  if (!settingUp) settingUp = runPowerSetup().finally(() => { settingUp = null; });
+  return settingUp;
+}
+async function runPowerSetup() {
+  config.update({ 'security.allowRestart': true, ...(config.get('network.tunnel') !== 'none' ? { 'network.tunnelAutoStart': true } : {}) });
+  startAtSignIn(true);
+  let p = await refreshPower(true), result = 'ok';
+  const commands = power.setupCommands(p);
+  if (commands.length) {
+    result = await runElevated(commands);
+    if (powerFake && result === 'ok' && !powerFake.stuck) Object.assign(powerFake, { signInOnWake: false, wakeTimers: true });
+    p = await refreshPower(true);
+  }
+  if (result === 'ok' && (power.setupCommands(p).length || !p.starts)) result = 'unchanged';
+  if (result === 'ok') auth.record('power', 'This PC was set up for restarts and timed sleeps from a connected device.');
+  const signIn = p.autoSignIn ? 'on' : result === 'cancelled' ? 'skipped' : await openAutoSignIn();
+  return { result, signIn, power: p };
 }
 
 // Automatic sign-in is changed in Windows' own window (netplwiz), so the Windows password is only
 // ever typed into Windows. It needs admin, so Windows asks first.
 function openAutoSignIn() {
-  if (!app.isPackaged) { console.log('[power] dry run: would open netplwiz as administrator'); return 'dry-run'; }
-  execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'try { Start-Process netplwiz -Verb RunAs } catch { exit 1223 }'], { windowsHide: true }, () => {});
-  return 'ok';
+  if (!app.isPackaged) { console.log('[power] dry run: would open netplwiz as administrator'); return Promise.resolve('dry-run'); }
+  return new Promise(resolve => {
+    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'try { Start-Process netplwiz -Verb RunAs } catch { exit 1223 }'], { windowsHide: true, timeout: 180000 },
+      err => resolve(!err ? 'ok' : err.code === 1223 ? 'cancelled' : 'failed'));
+  });
 }
 
 // ------------------------------------------------------------------ sleep until a time
@@ -683,17 +750,18 @@ function createWakeTask(until, cb) {
   });
 }
 
-function sleepPc(c, { until, hibernate }) {
+async function sleepPc(c, { until, hibernate }) {
   if (process.platform !== 'win32' || !config.get('security.allowControl') || !config.get('security.allowRestart')) {
     server.send(c.id, { t: 'notice', kind: 'info', message: 'Sleeping this PC from a device is turned off in the app on the PC.' });
     return;
   }
-  const now = Date.now();
-  if (!(until > now + 2 * 60000 && until < now + 7 * 86400000)) {
-    server.send(c.id, { t: 'notice', kind: 'info', message: 'Pick a wake-up time at least 2 minutes from now and within a week.' });
+  const problem = power.wakeTimeProblem(until);
+  if (problem) { server.send(c.id, { t: 'notice', kind: 'info', message: problem }); return; }
+  const p = await refreshPower();
+  if (!p.wakeTimers) {
+    server.send(c.id, { t: 'notice', kind: 'info', message: 'Wake timers are off, so this PC couldn\'t wake itself. It stayed on. Press "Set up this PC" in the app on the PC: Power & sign-in.' });
     return;
   }
-  const p = powerSettings(true);
   const mode = hibernate && p.hibernate ? 'hibernate' : 'sleep';
   sleepPlan = { until, mode, tunnel: ['online', 'starting', 'downloading'].includes(tunnel.status.state) };
   const when = new Date(until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -749,7 +817,7 @@ function runFix(c, action) {
     if (r.ok && !r.dryRun && action !== 'unfreeze') auth.record('fix', `${c.device}: ${r.message}`, c.ip);
   };
   const opts = { ownExe: process.execPath, dryRun: !app.isPackaged };
-  if (process.platform !== 'win32' && action !== 'unfreeze') return reply({ ok: false, message: 'Only on Windows.' });
+  if (!WINDOWS && action !== 'unfreeze') return reply({ ok: false, message: 'Only on Windows.' });
   if (action === 'close-front') return reply(fixes.closeFront(opts));
   if (action === 'close-all') return fixes.closeAll(opts, reply);
   if (action === 'desktop') return fixes.showDesktop(opts, reply);
@@ -758,7 +826,7 @@ function runFix(c, action) {
     wakeDisplay();
     capSend('cap:reacquire');
     let msg = 'Let go of every key and mouse button and restarted the picture.';
-    const w = process.platform === 'win32' ? fixes.foreground() : null;
+    const w = WINDOWS ? fixes.foreground() : null;
     if (w && w.pid && !fixes.keepReason(w, process.execPath)) {
       const name = w.title ? w.title.slice(0, 60) : w.exe.replace(/\.exe$/i, '');
       if (/credentialuibroker|consent|securityhealth|lockapp/i.test(w.exe) || !w.file) msg += ` A Windows window (${name}) is in front and may be blocking clicks: try "Force-close the app in front".`;
@@ -797,26 +865,14 @@ function restartApp(c) {
 // (automatic sign-in); otherwise the PC waits at the sign-in screen until someone signs in.
 const RUNONCE_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce';
 const RUNONCE_NAME = 'BeamRemoteAfterRestart';
-let autoSignInValue = null, autoSignInAt = 0, restartingPc = false;
-
-// Does Windows sign in by itself at startup? (netplwiz or Sysinternals Autologon set this.)
-function autoSignIn() {
-  if (process.platform !== 'win32') return false;
-  if (autoSignInValue === null || Date.now() - autoSignInAt > 60000) {
-    autoSignInAt = Date.now();
-    try {
-      const out = execFileSync('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon', '/v', 'AutoAdminLogon'], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
-      autoSignInValue = /AutoAdminLogon\s+REG_SZ\s+1\b/i.test(out);
-    } catch { autoSignInValue = false; }
-  }
-  return autoSignInValue;
-}
+let restartingPc = false;
 
 function restartInfo(c) {
   const p = powerSettings();
   return {
-    allowed: process.platform === 'win32' && !!config.get('security.allowControl') && !!config.get('security.allowRestart'),
-    autoSignIn: autoSignIn(),
+    supported: WINDOWS,
+    allowed: WINDOWS && !!config.get('security.allowControl') && !!config.get('security.allowRestart'),
+    autoSignIn: !!p.autoSignIn,
     wakeTimers: p.wakeTimers,
     signInOnWake: p.signInOnWake,
     hibernate: p.hibernate,
@@ -825,18 +881,19 @@ function restartInfo(c) {
   };
 }
 
-function restartPc(c) {
+async function restartPc(c) {
   if (restartingPc) return;
-  if (process.platform !== 'win32' || !config.get('security.allowControl') || !config.get('security.allowRestart')) {
+  if (!WINDOWS || !config.get('security.allowControl') || !config.get('security.allowRestart')) {
     server.send(c.id, { t: 'notice', kind: 'info', message: 'Restarting this PC from a device is turned off in the app on the PC.' });
     return;
   }
   restartingPc = true;
+  const { autoSignIn } = await refreshPower().catch(powerSettings);
   const tunnelOn = ['online', 'starting', 'downloading'].includes(tunnel.status.state);
   try { fs.writeFileSync(path.join(app.getPath('userData'), 'restart-resume.json'), JSON.stringify({ tunnel: tunnelOn, at: Date.now() })); } catch (e) { dbg('restart: could not save the resume note:', e.message); }
   const start = [`"${process.execPath}"`, ...(app.isPackaged ? [] : [`"${APP_DIR}"`]), ...(dataArg ? [`"${dataArg}"`] : []), '--hidden'].join(' ');
   auth.record('restart', `${c.device} restarted this PC from the stream page.`, c.ip);
-  server.broadcast({ t: 'notice', kind: 'restarting', autoSignIn: autoSignIn() });
+  server.broadcast({ t: 'notice', kind: 'restarting', autoSignIn: !!autoSignIn });
   try { input.releaseAll(); } catch { /* ignore */ }
   // A copy run from source (tests) never restarts the PC or touches the registry.
   if (!app.isPackaged) {
@@ -873,6 +930,7 @@ function wireServer() {
     setLatency(c.latency);
     updatePower();
     updateTray();
+    refreshPower();
   });
 
   const WHY = { lost: 'connection lost', kicked: 'disconnected from here or replaced', 'signed out': 'signed out', replaced: 'reopened the page', left: 'closed the page' };
@@ -938,7 +996,7 @@ function wireServer() {
 
   // "Install now" from the stream page (the person connected is normally this PC's owner).
   server.on('update-install', c => {
-    if (!updater) return;
+    if (!updater || MAC) return; // a Mac gets new versions by hand, at the Mac
     const u = updater.status;
     if (!u.latest || !['available', 'downloading', 'ready'].includes(u.state)) return;
     auth.record('update', `${c.device} asked to install version ${u.latest} now.`, c.ip);
@@ -1017,7 +1075,7 @@ const notifiedFile = () => path.join(app.getPath('userData'), 'update-notified.j
 function readNotified() { try { return JSON.parse(fs.readFileSync(notifiedFile(), 'utf8')) || {}; } catch { return {}; } }
 
 function updatePublic() {
-  const u = updater ? updater.status : {};
+  const u = updater && !MAC ? updater.status : {}; // pages offer to install it, which a Mac can't
   return { state: u.state || 'disabled', latest: u.latest || null, current: VERSION, progress: u.progress || 0, mode: config.get('app.updates') };
 }
 
@@ -1036,7 +1094,7 @@ function notifyPc(title, body, onClick) {
   if (win && !win.isDestroyed() && win.isVisible() && win.isFocused()) return;
   if (process.env.BEAM_NO_NOTIFY) { dbg('[notify]', title, '|', body); return; } // tests: nothing on screen
   try {
-    const n = new Notification({ title, body, icon: path.join(ASSETS, 'icon.png') });
+    const n = new Notification({ title, body: words(body), icon: path.join(ASSETS, 'icon.png') });
     if (onClick) n.on('click', onClick);
     n.show();
   } catch { /* notifications unavailable */ }
@@ -1045,7 +1103,7 @@ function notifyPc(title, body, onClick) {
 function onUpdateStatus(u) {
   updateTray();
   sendToWindow('beam:status', status());
-  if (['available', 'downloading', 'ready', 'installing'].includes(u.state)) server.broadcast({ t: 'update', ...updatePublic() });
+  if (!MAC && ['available', 'downloading', 'ready', 'installing'].includes(u.state)) server.broadcast({ t: 'update', ...updatePublic() });
   if (installWhenReady && u.state === 'ready') { installWhenReady = false; updater.installNow(); return; }
   if (!u.latest || !['available', 'ready'].includes(u.state) || !Notification.isSupported()) return;
   const mode = config.get('app.updates');
@@ -1055,7 +1113,8 @@ function onUpdateStatus(u) {
   seen[u.state] = u.latest;
   try { fs.writeFileSync(notifiedFile(), JSON.stringify(seen)); } catch { /* ignore */ }
   const name = config.get('appearance.appName');
-  const body = u.state === 'ready' ? 'Downloaded. Restart the app to finish (App & updates).'
+  const body = MAC ? 'Open the app to get it.'
+    : u.state === 'ready' ? 'Downloaded. Restart the app to finish (App & updates).'
     : mode === 'auto' ? 'It downloads and installs by itself once nobody is connected.'
       : mode === 'download' ? "Downloading now. You'll be asked to restart when it's ready."
         : 'Open the app to download and install it.';
@@ -1091,7 +1150,7 @@ function runPowerShell(script) {
 const psQuote = s => `'${String(s).replace(/'/g, "''")}'`;
 
 async function checkFirewall() {
-  if (process.platform !== 'win32') return firewall;
+  if (!WINDOWS) return firewall;
   if (config.get('server.bindAddress') === '127.0.0.1') { firewall = { state: 'ok', detail: 'Only this PC can connect, so the firewall doesn\'t matter.' }; return firewall; }
   const exe = process.execPath.toLowerCase();
   // Rules for this program, or for the web server's port; filters are read in bulk (fast).
@@ -1260,6 +1319,7 @@ function onConfigChanged(changed, fromFile) {
   if (changed.includes('network.iceServers')) pushCaptureConfig();
   if (changed.includes('security.blockWinKey')) input.setOptions({ blockWinKey: config.get('security.blockWinKey') });
   if (changed.includes('app.startWithWindows')) applyLoginItem();
+  if (changed.includes('security.allowRestart') || changed.includes('security.allowControl')) for (const c of server.clients.values()) server.send(c.id, { t: 'power', restart: restartInfo(c) });
   if (changed.includes('app.keepAwake') || changed.includes('app.streamPriority')) updatePower();
   if (changed.some(p => p.startsWith('client.') || p.startsWith('appearance.') || p === 'presets' || p === 'launchApps' || p === 'security.allowControl')) {
     for (const c of server.clients.values()) server.send(c.id, { t: 'config', ...welcomeFor(c) });
@@ -1276,8 +1336,9 @@ function onConfigChanged(changed, fromFile) {
 function applyLoginItem() {
   const open = config.get('app.startWithWindows');
   try {
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: open, args: ['--hidden'] });
-    else app.setLoginItemSettings({ openAtLogin: open, path: process.execPath, args: [APP_DIR, '--hidden'] });
+    if (!app.isPackaged) console.log('[login item] dry run: start at sign-in', open ? 'on' : 'off');
+    else if (MAC) app.setLoginItemSettings({ openAtLogin: open });
+    else app.setLoginItemSettings({ openAtLogin: open, args: ['--hidden'] });
   } catch (e) { console.error('login item', e); }
 }
 
@@ -1408,9 +1469,9 @@ function state() {
     capInfo,
     inputError: input.available() ? null : input.loadError(),
     packaged: app.isPackaged,
+    mac: MAC ? macPermissions() : null,
     coverSupported: cover ? cover.supported : false,
     license: license ? license.public() : { kind: 'none', activated: false, canSell: false },
-    autoSignIn: autoSignIn(),
     power: powerSettings(),
   };
 }
@@ -1439,9 +1500,9 @@ function showWindow() {
   win = new BrowserWindow({
     width: 1220, height: 820, minWidth: 900, minHeight: 600, show: false,
     title: config.get('appearance.appName'), icon: path.join(ASSETS, 'icon.png'), backgroundColor: c.bg,
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: c.fg, height: 40 },
+    ...(MAC ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: c.fg, height: 40 } }),
     // BEAM_SHOT_OFFSCREEN renders the dashboard off-screen (screenshots without a window popping up).
-    webPreferences: { preload: path.join(__dirname, 'preload-app.js'), contextIsolation: true, sandbox: true, offscreen: !!process.env.BEAM_SHOT_OFFSCREEN },
+    webPreferences: { preload: path.join(__dirname, 'preload-app.js'), contextIsolation: true, sandbox: true, offscreen: !!process.env.BEAM_SHOT_OFFSCREEN, additionalArguments: MAC ? ['--beam-mac'] : [] },
   });
   win.loadFile(path.join(APP_DIR, 'src', 'app', 'index.html'));
   win.once('ready-to-show', async () => {
@@ -1461,7 +1522,8 @@ function showWindow() {
     win.hide();
     if (!trayHintShown && Notification.isSupported()) {
       trayHintShown = true;
-      new Notification({ title: config.get('appearance.appName'), body: 'Still running in the tray, so you can connect any time. Right-click the tray icon to quit.', icon: path.join(ASSETS, 'icon.png') }).show();
+      const where = MAC ? 'Still running in the menu bar, so you can connect any time. Click its icon there to quit.' : 'Still running in the tray, so you can connect any time. Right-click the tray icon to quit.';
+      new Notification({ title: config.get('appearance.appName'), body: where, icon: path.join(ASSETS, 'icon.png') }).show();
     }
   });
   win.on('closed', () => { win = null; if (!config.get('app.closeToTray') && !quitting) quit(); });
@@ -1486,7 +1548,7 @@ async function screenshotPages(dir) {
       const [kind, words] = [entry.slice(0, entry.indexOf(':')), entry.slice(entry.indexOf(':') + 1)];
       await win.webContents.executeJavaScript(`(() => { const b = document.getElementById('search'); b.focus(); b.value = ${JSON.stringify(words)}; b.dispatchEvent(new Event('input')); ${kind === 'open' ? "b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));" : ''} })()`);
       await wait(kind === 'open' ? 650 : 500);
-      await shot(`${kind}-${words.replace(/W+/g, '-')}`);
+      await shot(`${kind}-${words.replace(/\W+/g, '-')}`);
       continue;
     }
     const [id, sel] = entry.split('#');
@@ -1500,12 +1562,18 @@ async function screenshotPages(dir) {
 
 function trayImage() {
   const img = nativeImage.createFromPath(path.join(ASSETS, 'icon.png'));
-  return img.isEmpty() ? img : img.resize({ width: 16, height: 16, quality: 'best' });
+  if (img.isEmpty()) return img;
+  const at = size => img.resize({ width: size, height: size, quality: 'best' });
+  if (!MAC) return at(16);
+  // The menu bar has room for 18 points; sharp screens get a second picture with twice the detail.
+  const both = nativeImage.createEmpty();
+  for (const scaleFactor of [1, 2]) both.addRepresentation({ scaleFactor, width: 18 * scaleFactor, height: 18 * scaleFactor, dataURL: at(18 * scaleFactor).toDataURL() });
+  return both;
 }
 
 function createTray() {
   tray = new Tray(trayImage());
-  tray.on('click', showWindow);
+  if (!MAC) tray.on('click', showWindow); // on a Mac a click opens the icon's menu
   updateTray();
 }
 
@@ -1569,13 +1637,13 @@ handle('beam:updateConfig', changes => ({ changed: config.update(changes) }));
 handle('beam:launchPick', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Choose an app the stream page\'s buttons may open',
-    defaultPath: path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    defaultPath: MAC ? '/Applications' : path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
     properties: ['openFile'],
-    filters: [{ name: 'Apps and shortcuts', extensions: ['exe', 'lnk', 'url', 'bat', 'cmd'] }, { name: 'All files', extensions: ['*'] }],
+    filters: [MAC ? { name: 'Apps', extensions: ['app'] } : { name: 'Apps and shortcuts', extensions: ['exe', 'lnk', 'url', 'bat', 'cmd'] }, { name: 'All files', extensions: ['*'] }],
   });
   if (r.canceled || !r.filePaths || !r.filePaths[0]) return null;
   const file = r.filePaths[0];
-  return { path: file, name: path.basename(file).replace(/\.(exe|lnk|url|bat|cmd)$/i, '') };
+  return { path: file, name: path.basename(file).replace(/\.(exe|lnk|url|bat|cmd|app)$/i, '') };
 });
 handle('beam:resetConfig', () => { config.reset(); return true; });
 handle('beam:setPassword', pw => {
@@ -1591,8 +1659,10 @@ handle('beam:signOutAll', () => { auth.signOutAll(); server.kickAll('You were si
 handle('beam:kick', id => { server.kick(id, 'The PC owner disconnected you.'); return true; });
 handle('beam:tunnelStart', () => { startTunnel(); return true; });
 handle('beam:setStreaming', on => { config.update({ 'app.streaming': !!on }); return config.get('app.streaming'); });
-handle('beam:powerSettings', () => powerSettings(true));
+handle('beam:macPermission', which => openMacPermission(String(which)));
+handle('beam:powerSettings', () => refreshPower());
 handle('beam:powerSet', (what, value) => setPowerSetting(String(what), !!value));
+handle('beam:powerSetup', () => powerSetup());
 handle('beam:openAutoSignIn', () => openAutoSignIn());
 handle('beam:tunnelStop', () => { tunnel.stop(); return true; });
 handle('beam:tunnelLog', () => tunnel.lines.slice(-60));
@@ -1687,6 +1757,59 @@ handle('beam:coverClearPicture', () => {
   config.update({ 'privacy.picture': '' });
   return true;
 });
+// Appearance: the sign-in page's wallpaper and logo, copied into the settings folder under a new name each time.
+const LOGIN_PICS = {
+  wallpaper: { re: /^login-wallpaper-[a-f0-9]{8}\.(png|jpe?g|webp|gif)$/, key: 'appearance.wallpaper', prefix: 'login-wallpaper-', maxMb: 15, thumb: 480, title: 'Choose a wallpaper for the sign-in page' },
+  logo: { re: /^login-logo-[a-f0-9]{8}\.(png|jpe?g|webp|gif)$/, key: 'appearance.logoFile', prefix: 'login-logo-', maxMb: 4, thumb: 160, title: 'Choose a logo for the sign-in page' },
+};
+function loginPicThumb(kind) {
+  const k = LOGIN_PICS[kind]; if (!k) return '';
+  const name = config.get(k.key);
+  if (!k.re.test(name || '')) return '';
+  try { const img = nativeImage.createFromPath(path.join(app.getPath('userData'), name)); return img.isEmpty() ? '' : img.resize({ width: Math.min(k.thumb, img.getSize().width) }).toDataURL(); } catch { return ''; }
+}
+function isPicture(file) {
+  const b = Buffer.alloc(12);
+  const fd = fs.openSync(file, 'r');
+  try { fs.readSync(fd, b, 0, 12, 0); } finally { fs.closeSync(fd); }
+  return (b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG') || (b[0] === 0xff && b[1] === 0xd8) ||
+    b.toString('latin1', 0, 4) === 'GIF8' || (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP');
+}
+// Copies a picture in (used by the dialog below; separate so tests can call it).
+function saveLoginPic(kind, src) {
+  const k = LOGIN_PICS[kind]; if (!k) return { error: 'Unknown picture.' };
+  const ext = path.extname(src).toLowerCase().replace('.jpeg', '.jpg');
+  if (!['.jpg', '.png', '.webp', '.gif'].includes(ext)) return { error: 'Choose a JPG, PNG, WebP or GIF picture.' };
+  if (fs.statSync(src).size > k.maxMb * 1048576) return { error: `That picture is over ${k.maxMb} MB. Choose a smaller one so the sign-in page loads quickly.` };
+  if (!isPicture(src)) return { error: 'That file isn\'t a picture this page can show.' };
+  const dir = app.getPath('userData');
+  const name = `${k.prefix}${crypto.randomBytes(4).toString('hex')}${ext}`;
+  fs.copyFileSync(src, path.join(dir, name));
+  for (const f of fs.readdirSync(dir)) if (k.re.test(f) && f !== name) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* in use */ } }
+  config.update(kind === 'wallpaper' ? { [k.key]: name, 'appearance.background': 'image' } : { [k.key]: name, 'appearance.logo': 'custom' });
+  return { name, thumb: loginPicThumb(kind) };
+}
+handle('beam:loginPicPick', async kind => {
+  const k = LOGIN_PICS[kind]; if (!k) return null;
+  const r = await dialog.showOpenDialog(win, { title: k.title, properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return saveLoginPic(kind, r.filePaths[0]);
+});
+handle('beam:loginPicRemove', kind => {
+  const k = LOGIN_PICS[kind]; if (!k) return false;
+  const dir = app.getPath('userData');
+  for (const f of fs.readdirSync(dir)) if (k.re.test(f)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* ignore */ } }
+  const ch = { [k.key]: '' };
+  if (kind === 'wallpaper' && config.get('appearance.background') === 'image') ch['appearance.background'] = 'solid';
+  if (kind === 'logo' && config.get('appearance.logo') === 'custom') ch['appearance.logo'] = 'app';
+  config.update(ch);
+  return true;
+});
+handle('beam:loginPicThumb', kind => loginPicThumb(kind));
+if (process.env.BEAM_TEST_LOGINPIC) app.whenReady().then(() => setTimeout(() => {
+  // Test copies only: BEAM_TEST_LOGINPIC="wallpaper=C:\a.jpg;logo=C:\b.png" runs the same copy step as the dialog.
+  for (const part of process.env.BEAM_TEST_LOGINPIC.split(';')) { const [kind, file] = part.split('='); if (kind && file) console.log('[loginpic]', kind, JSON.stringify(saveLoginPic(kind, file)).slice(0, 120)); }
+}, 1500));
 handle('beam:coverTest', mode => cover.tryMode(mode || config.get('privacy.screen')));
 // Controller driver (ViGEmBus): download, check the signature, run its installer as admin.
 handle('beam:padDriverInstall', async () => {

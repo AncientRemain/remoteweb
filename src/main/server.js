@@ -18,7 +18,7 @@ const { WebSocketServer } = require('ws');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json',
   '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2',
 };
 const CSP_BASE = [
@@ -99,7 +99,7 @@ function readBody(req, limit = 8192) {
 }
 
 class StreamServer extends EventEmitter {
-  constructor({ config, auth, webDir, assetsDir, userDir, version, getWelcome }) {
+  constructor({ config, auth, webDir, assetsDir, userDir, version, getWelcome, mac = false }) {
     super();
     this.config = config;
     this.auth = auth;
@@ -108,6 +108,7 @@ class StreamServer extends EventEmitter {
     this.userDir = userDir;
     this.version = version;
     this.getWelcome = getWelcome;
+    this.mac = mac; // this computer is a Mac: the page loads its wording and keys (mac.js)
     this.clients = new Map();
     this.pending = new Set();
     this.servers = [];
@@ -311,6 +312,17 @@ class StreamServer extends EventEmitter {
       this.headers(res, { 'Content-Type': TYPES['.css'], 'Cache-Control': 'no-store' });
       res.writeHead(200); return res.end(css);
     }
+    if (p === '/wallpaper') {
+      // The sign-in page's own picture (Appearance → Wallpaper). Shown before sign-in, like the app name.
+      const name = String(this.config.get('appearance.wallpaper') || '');
+      if (!/^login-wallpaper-[a-f0-9]{8}\.(png|jpe?g|webp|gif)$/.test(name)) { this.headers(res); res.writeHead(404); return res.end(); }
+      return this.file(res, path.join(this.userDir, name), 'public, max-age=86400');
+    }
+    if (p === '/login-logo') {
+      const name = String(this.config.get('appearance.logoFile') || '');
+      if (!/^login-logo-[a-f0-9]{8}\.(png|jpe?g|webp|gif)$/.test(name)) { this.headers(res); res.writeHead(404); return res.end(); }
+      return this.file(res, path.join(this.userDir, name), 'public, max-age=86400');
+    }
     if (p === '/icon.png' || p === '/favicon.ico') {
       return this.file(res, path.join(this.assetsDir, 'icon.png'), 'public, max-age=86400');
     }
@@ -321,15 +333,16 @@ class StreamServer extends EventEmitter {
     }
     const name = p === '/' ? 'index.html' : p.slice(1);
     if (!/^[a-z0-9._-]+$/i.test(name) || name === 'embed-test.html') { res.writeHead(404); return res.end(); }
-    return this.file(res, path.join(this.webDir, name), 'no-cache');
+    const forMac = html => html.toString().replace('<script src="client.js">', '<script src="mac.js"></script>\n  <script src="client.js">');
+    return this.file(res, path.join(this.webDir, name), 'no-cache', null, this.mac && name === 'index.html' ? forMac : null);
   }
 
-  file(res, file, cache, csp = null) {
+  file(res, file, cache, csp = null, change = null) {
     fs.readFile(file, (err, data) => {
       if (err) { this.headers(res); res.writeHead(404); return res.end('Not found'); }
       this.headers(res, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': cache }, csp);
       res.writeHead(200);
-      res.end(data);
+      res.end(change ? change(data) : data);
     });
   }
 

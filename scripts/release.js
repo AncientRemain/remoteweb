@@ -4,6 +4,8 @@
 //   npm run release                       build, then publish v<version from package.json>
 //   npm run release -- --no-build         publish what is already in dist/
 //   npm run release -- --notes-file=CHANGES.md
+//   npm run release -- --mac=<folder>     also publish the Mac app: the folder holds both .dmg files of this
+//                                         version, downloaded from the "Mac app" run on GitHub's Actions page
 //   npm run release -- --dry-run          show what would happen, change nothing
 //
 // Needs a GitHub token with permission to create releases on the repository: GH_TOKEN or
@@ -13,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
@@ -79,6 +82,19 @@ function request(method, url, { body, headers = {}, file } = {}) {
   });
 }
 
+// The Mac app for both kinds of Mac, plus the list Mac copies read to hear about a new version.
+function macFiles(dir, list) {
+  const dmgs = ['arm64', 'x64'].map(arch => path.join(dir, `Beam-Remote-Mac-${arch}-${version}.dmg`));
+  for (const f of dmgs) if (!fs.existsSync(f)) fail(`Missing ${f}. Download both .dmg files of this version from the "Mac app" run.`);
+  const files = dmgs.map(f => ({ name: path.basename(f), sha512: crypto.createHash('sha512').update(fs.readFileSync(f)).digest('base64'), size: fs.statSync(f).size }));
+  if (!DRY) {
+    fs.writeFileSync(list, [`version: ${version}`, 'files:',
+      ...files.flatMap(f => [`  - url: ${f.name}`, `    sha512: ${f.sha512}`, `    size: ${f.size}`]),
+      `path: ${files[0].name}`, `sha512: ${files[0].sha512}`, `releaseDate: '${new Date().toISOString()}'`, ''].join('\n'));
+  }
+  return [...dmgs, list];
+}
+
 let TOKEN = '';
 
 async function main() {
@@ -100,6 +116,8 @@ async function main() {
     const yml = fs.readFileSync(files[2], 'utf8');
     if (!yml.includes(`version: ${version}`) || !yml.includes(exe)) fail('dist/latest.yml does not match this version. Build again.');
   }
+
+  if (arg('mac')) files.push(...macFiles(path.resolve(arg('mac')), path.join(dist, 'latest-mac.yml')));
 
   TOKEN = token();
   if (!TOKEN) fail('No GitHub token. Set GH_TOKEN, or sign in to GitHub with Git on this PC first.');
@@ -139,4 +157,5 @@ async function main() {
   log('Installed copies pick it up within a few hours (or at once with "Check now").');
 }
 
-main().catch(e => fail(e.stack || String(e)));
+if (require.main === module) main().catch(e => fail(e.stack || String(e)));
+else module.exports = { macFiles };

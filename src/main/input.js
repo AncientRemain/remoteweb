@@ -9,6 +9,7 @@
 //   ['t', text]           type text as characters (phones, paste)
 //   ['c', [codes]]        press a key combination, then release it
 //   ['r']                 release everything held
+if (process.platform === 'darwin') { module.exports = require('./input-mac').load(); return; }
 let koffi = null, SendInput = null, GetSystemMetrics = null, SetThreadExecutionState = null, SIZE = 0, loadError = null;
 try {
   koffi = require('koffi');

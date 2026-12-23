@@ -8,21 +8,26 @@ const EventEmitter = require('events');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { MAC } = require('./platform');
 
 const RELEASES = 'https://github.com/AncientRemain/remoteweb/releases';
 const CHECK_EVERY = 4 * 60 * 60 * 1000;
 const QUIET_BEFORE_INSTALL = 3 * 60 * 1000;
 
 class Updater extends EventEmitter {
-  constructor({ app, version, getMode, isBusy, beforeInstall, log = () => {} }) {
+  constructor({ app, version, getMode, isBusy, beforeInstall, openPage = () => {}, manual = MAC, log = () => {} }) {
     super();
     this.app = app;
     this.getMode = getMode;
     this.isBusy = isBusy;
     this.beforeInstall = beforeInstall;
+    this.openPage = openPage;
+    // macOS only lets apps signed with a paid Apple certificate replace themselves. Without one, the
+    // app says when a new version is out and opens the page to get it.
+    this.manual = manual;
     this.log = log;
     this.lastBusyAt = 0;
-    this.status = { state: 'idle', current: version, latest: null, progress: 0, message: '', checkedAt: 0, url: RELEASES };
+    this.status = { state: 'idle', current: version, latest: null, progress: 0, message: '', checkedAt: 0, url: RELEASES, manual };
     this.au = null;
     this.downloading = false;
     this.installing = false;
@@ -46,7 +51,7 @@ class Updater extends EventEmitter {
     }
     this.au = autoUpdater;
     autoUpdater.autoDownload = false;
-    autoUpdater.autoInstallOnAppQuit = true; // a downloaded update also installs whenever the app quits
+    autoUpdater.autoInstallOnAppQuit = !this.manual; // a downloaded update also installs whenever the app quits
     autoUpdater.allowPrerelease = false;
     autoUpdater.disableWebInstaller = true;
     autoUpdater.logger = { info: m => this.log('[update]', m), warn: m => this.log('[update] warn', m), error: m => this.log('[update] error', m), debug: () => {} };
@@ -94,7 +99,7 @@ class Updater extends EventEmitter {
 
   // Moves an available update along, depending on the setting and whether anyone is connected.
   proceed() {
-    if (!this.au || this.installing) return;
+    if (!this.au || this.installing || this.manual) return;
     const busy = this.isBusy();
     if (busy) this.lastBusyAt = Date.now();
     const mode = this.getMode();
@@ -103,6 +108,7 @@ class Updater extends EventEmitter {
   }
 
   async download() {
+    if (this.manual) { this.openPage(this.status.url); return; }
     if (!this.au || this.downloading) return;
     this.downloading = true;
     this.set({ state: 'downloading', progress: 0 });

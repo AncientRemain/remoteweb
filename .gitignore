@@ -1,5 +1,6 @@
 node_modules/
 dist/
+mac-check/
 *.log
 
 # Activation server signing key: never commit

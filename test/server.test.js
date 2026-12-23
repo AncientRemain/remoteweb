@@ -13,11 +13,11 @@ const { StreamServer } = require('../src/main/server');
 const PASSWORD = 'a good long test password';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-async function setup(over = {}) {
+async function setup(over = {}, more = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beam-srv-'));
   const webDir = path.join(dir, 'web');
   fs.mkdirSync(webDir);
-  fs.writeFileSync(path.join(webDir, 'index.html'), '<!doctype html><title>t</title>');
+  fs.writeFileSync(path.join(webDir, 'index.html'), '<!doctype html><title>t</title><script src="client.js"></script>');
   const values = {
     'server.port': 0, 'server.bindAddress': '127.0.0.1', 'server.https': false, 'server.httpsPort': 0,
     'security.embedOrigins': '', 'security.sessionDays': 30, 'security.maxClients': 2, 'security.newClientPolicy': 'replace',
@@ -28,7 +28,7 @@ async function setup(over = {}) {
   const config = { get: k => values[k], values };
   const auth = new Auth(dir, k => values[k]);
   auth.setPassword(PASSWORD);
-  const server = new StreamServer({ config, auth, webDir, assetsDir: dir, userDir: dir, version: 'test', getWelcome: () => ({ appName: 'Test PC' }) });
+  const server = new StreamServer({ config, auth, webDir, assetsDir: dir, userDir: dir, version: 'test', getWelcome: () => ({ appName: 'Test PC' }), ...more });
   await server.start(null);
   const port = server.servers[0].address().port;
   const events = [];
@@ -50,6 +50,16 @@ function req(base, method, p, { headers = {}, body } = {}) {
     r.end(data);
   });
 }
+
+test('page: only a Mac adds its wording, before the page itself', async () => {
+  for (const mac of [false, true]) {
+    const s = await setup({}, { mac });
+    try {
+      const { text } = await req(s.base, 'GET', '/');
+      assert.deepStrictEqual(text.match(/src="[^"]+"/g), mac ? ['src="mac.js"', 'src="client.js"'] : ['src="client.js"']);
+    } finally { await s.done(); }
+  }
+});
 
 const login = async (base, headers = {}) => (await req(base, 'POST', '/api/login', { headers, body: { password: PASSWORD } })).json;
 

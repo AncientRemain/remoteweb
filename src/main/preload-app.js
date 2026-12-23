@@ -4,6 +4,7 @@ const call = ch => (...args) => ipcRenderer.invoke(`beam:${ch}`, ...args);
 const listen = ch => fn => ipcRenderer.on(`beam:${ch}`, (_e, data) => fn(data));
 
 contextBridge.exposeInMainWorld('beam', {
+  mac: process.argv.includes('--beam-mac'),
   getState: call('getState'),
   updateConfig: call('updateConfig'),
   launchPick: call('launchPick'),
@@ -16,8 +17,10 @@ contextBridge.exposeInMainWorld('beam', {
   kick: call('kick'),
   tunnelStart: call('tunnelStart'),
   setStreaming: call('setStreaming'),
+  macPermission: call('macPermission'),
   powerSettings: call('powerSettings'),
   powerSet: call('powerSet'),
+  powerSetup: call('powerSetup'),
   openAutoSignIn: call('openAutoSignIn'),
   tunnelStop: call('tunnelStop'),
   tunnelLog: call('tunnelLog'),
@@ -43,6 +46,9 @@ contextBridge.exposeInMainWorld('beam', {
   coverPicture: call('coverPicture'),
   coverClearPicture: call('coverClearPicture'),
   coverTest: call('coverTest'),
+  loginPicPick: call('loginPicPick'),
+  loginPicRemove: call('loginPicRemove'),
+  loginPicThumb: call('loginPicThumb'),
   padDriverInstall: call('padDriverInstall'),
   padRecheck: call('padRecheck'),
   licenseActivate: call('licenseActivate'),
