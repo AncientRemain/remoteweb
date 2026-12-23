@@ -133,7 +133,7 @@ async function main() {
   if (fs.existsSync(defender) && fs.existsSync(files[0])) {
     const scan = spawnSync(defender, ['-Scan', '-ScanType', '3', '-File', files[0], '-DisableRemediation'], { encoding: 'utf8' });
     if (scan.status === 2) fail(`Windows Security takes the installer for a threat, so it isn't published:\n${scan.stdout}`);
-    log('Windows Security finds nothing wrong with the installer.');
+    log(scan.status === 0 ? 'Windows Security finds nothing wrong with the installer.' : 'Windows Security could not check the installer.');
   }
 
   if (arg('mac')) {
