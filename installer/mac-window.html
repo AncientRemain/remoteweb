@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- The background of the Mac installer's window (the opened .dmg). scripts/mac-window.js draws it; macOS puts the
+     two icons on top, at the places in "build.dmg.contents" of package.json. -->
+<meta charset="utf-8">
+<style>
+  :root { --bg: #0e0f11; --surface: #141518; --border: #25272c; --text: #e7e8ea; --text-2: #a3a6ad; --plate: #7b808a; --accent: #3a7afe; }
+  html[data-look="light"] { --bg: #f6f6f7; --surface: #fff; --border: #e2e3e6; --text: #17181b; --text-2: #565a62; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 660px; height: 440px; overflow: hidden; background: var(--bg); color: var(--text); font: 13px/19px -apple-system, "Segoe UI", sans-serif; }
+  h1 { position: absolute; top: 26px; width: 100%; text-align: center; font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -.01em; }
+  svg.arrow { position: absolute; left: 298px; top: 124px; }
+  .plate { position: absolute; top: 205px; width: 124px; height: 24px; border-radius: 6px; background: var(--plate); }
+  .steps { position: absolute; left: 32px; right: 32px; bottom: 30px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 15px 18px 16px; }
+  .steps b { font-weight: 600; }
+  .steps p { color: var(--text-2); margin-top: 5px; }
+  .steps p b { color: var(--text); }
+</style>
+<h1>Drag Beam Remote into Applications</h1>
+<div class="plate" style="left: 108px"></div>
+<div class="plate" style="left: 428px"></div>
+<svg class="arrow" width="64" height="24" viewBox="0 0 64 24" fill="none" stroke="#6e727a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h58M50 3l10 9-10 9"/></svg>
+<div class="steps">
+  <b>The first time you open it</b>
+  <p>macOS says it can't check the app, because Beam Remote has no paid Apple certificate. Click <b>Done</b>, then open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</p>
+</div>
+<script>
+  const look = new URLSearchParams(location.search).get('look') || 'dark';
+  document.documentElement.dataset.look = look.replace('-bare', '');
+  if (look.endsWith('-bare')) for (const p of document.querySelectorAll('.plate')) p.remove();
+</script>

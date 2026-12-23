@@ -1,6 +1,6 @@
 # Builds the Mac app on GitHub's Macs, because a Mac app can only be made on a Mac, and tries it there
-# (scripts/mac-check.js). Nothing is published: the .dmg files and pictures of the tests can be downloaded
-# from the run's page for two weeks. Publish them with: npm run release -- --mac=<folder with both .dmg files>
+# (scripts/mac-check.js). Nothing is published: the .dmg and pictures of the tests can be downloaded from the
+# run's page for two weeks. Publish it with: npm run release -- --mac=<folder with the .dmg>
 name: Mac app
 
 on:
@@ -12,16 +12,55 @@ permissions:
   contents: read
 
 jobs:
+  look:
+    name: Installer window
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Photograph the window
+        run: |
+          APP="stand-in/Beam Remote.app/Contents"; mkdir -p "$APP/MacOS" "$APP/Resources" icon.iconset mac-check
+          printf '#!/bin/sh\n' > "$APP/MacOS/Beam Remote"; chmod +x "$APP/MacOS/Beam Remote"
+          for s in 16 32 128 256 512; do sips -z $s $s assets/icon-512.png --out icon.iconset/icon_${s}x${s}.png > /dev/null; done
+          iconutil -c icns icon.iconset -o "$APP/Resources/icon.icns"
+          plutil -create xml1 "$APP/Info.plist"
+          plutil -insert CFBundleExecutable -string "Beam Remote" "$APP/Info.plist"
+          plutil -insert CFBundleIdentifier -string app.beamremote.standin "$APP/Info.plist"
+          plutil -insert CFBundleIconFile -string icon.icns "$APP/Info.plist"
+          plutil -insert CFBundlePackageType -string APPL "$APP/Info.plist"
+          for look in dark dark-bare light-bare; do
+            npx electron scripts/mac-window.js $look
+            npx electron-builder --mac dmg --prepackaged "stand-in/Beam Remote.app" -c.dmg.title="Beam $look" -c.artifactName=$look.dmg --publish never
+          done
+          cp installer/mac-window@2x.png mac-check/background.png
+          for mode in Light Dark; do
+            if [ $mode = Dark ]; then
+              osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || { defaults write -g AppleInterfaceStyle -string Dark; killall Finder; }
+              sleep 3
+            fi
+            for look in dark dark-bare light-bare; do
+              hdiutil attach "$(find dist -name $look.dmg)" -noautoopen > /dev/null
+              open "/Volumes/Beam $look"; sleep 4
+              screencapture -x "mac-check/$look-in-$mode.png"
+              osascript -e 'tell application "Finder" to close every window' || true
+              hdiutil detach "/Volumes/Beam $look" -force > /dev/null
+            done
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window
+          path: mac-check/
+          retention-days: 14
+
   build:
-    name: Build and try (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Each one is made on its own kind of Mac: the keyboard and mouse library only installs for the Mac it's on.
-        include:
-          - { arch: arm64, os: macos-26 }
-          - { arch: x64, os: macos-15-intel }
-    runs-on: ${{ matrix.os }}
+    name: Build and try
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -34,31 +73,29 @@ jobs:
         run: node scripts/mac-check.js source
       - name: Build
         if: always()
-        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+        run: npm run dist:mac
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: beam-remote-mac-${{ matrix.arch }}
+          name: beam-remote-mac
           path: dist/*.dmg
           retention-days: 14
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: check-source-${{ matrix.arch }}
+          name: check-source
           path: mac-check/
           retention-days: 14
 
-  # On a second Mac, because the app isn't signed with a paid Apple account: it has to open somewhere else too.
+  # On other Macs, of both kinds, because the app isn't signed with a paid Apple account: it has to open there too.
   open:
-    name: Open on another Mac (${{ matrix.arch }})
+    name: Open on another Mac (${{ matrix.os }})
     needs: build
     if: always()
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: arm64, os: macos-15 }
-          - { arch: x64, os: macos-15-intel }
+        os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -69,29 +106,35 @@ jobs:
       - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@v8
         with:
-          name: beam-remote-mac-${{ matrix.arch }}
+          name: beam-remote-mac
           path: download
       - name: Install it from the .dmg
         run: |
-          mkdir -p mac-check /tmp/beam-dmg
-          hdiutil attach download/*.dmg -nobrowse -readonly -mountpoint /tmp/beam-dmg
-          ls -la /tmp/beam-dmg
-          ditto "/tmp/beam-dmg/Beam Remote.app" "/Applications/Beam Remote.app"
-          hdiutil detach /tmp/beam-dmg
+          mkdir -p mac-check
+          hdiutil attach download/*.dmg -noautoopen
+          open "/Volumes/Beam Remote for Mac"; sleep 4
+          screencapture -x mac-check/installer-window.png
+          ls -la "/Volumes/Beam Remote for Mac"
+          ditto "/Volumes/Beam Remote for Mac/Beam Remote.app" "/Applications/Beam Remote.app"
+          osascript -e 'tell application "Finder" to close every window' || true
+          hdiutil detach "/Volumes/Beam Remote for Mac" -force
+          lipo -archs "/Applications/Beam Remote.app/Contents/MacOS/Beam Remote"
+          echo "INFO  needs macOS $(plutil -extract LSMinimumSystemVersion raw "/Applications/Beam Remote.app/Contents/Info.plist")"
       - name: Try the finished app
         run: node scripts/mac-check.js app "/Applications/Beam Remote.app"
+      # "open" waits until someone answers macOS's question, so it runs on the side.
       - name: Open it like a download, to see what macOS says
         if: always()
         run: |
           xattr -rw com.apple.quarantine "0083;65a00000;Safari;" "/Applications/Beam Remote.app"
-          spctl --status || true
-          spctl --assess --verbose=4 "/Applications/Beam Remote.app" || true
-          open "/Applications/Beam Remote.app" || true
-          sleep 8
+          spctl --assess --verbose=4 "/Applications/Beam Remote.app" > mac-check/spctl.txt 2>&1 & sleep 5
+          cat mac-check/spctl.txt
+          open "/Applications/Beam Remote.app" & sleep 12
           screencapture -x mac-check/opened-like-a-download.png
+          kill %1 %2 2> /dev/null || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: check-app-${{ matrix.arch }}
+          name: check-app-${{ matrix.os }}
           path: mac-check/
           retention-days: 14
