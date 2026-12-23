@@ -249,7 +249,9 @@ async function remoteAccess(dir) {
   await until(() => ['online', 'error'].includes(tunnel.status.state), 90000);
   const { url, message } = tunnel.status, title = html => (/<title>(.*?)<\/title>/.exec(html) || [])[1];
   if (check('remote access gives a link', !!url, url ? undefined : message)) {
-    await sleep(8000); // a new address takes a moment to be known
+    // A new address takes a moment to be known, and a computer that asks too early believes for a while that there is none.
+    const known = async () => (await (await fetch(`https://cloudflare-dns.com/dns-query?type=A&name=${new URL(url).hostname}`, { headers: { accept: 'application/dns-json' } })).json()).Status === 0;
+    await until(async () => (await known()) || sleep(2000), 60000);
     const here = title(await get(`http://127.0.0.1:${PORT}/`));
     let there;
     await until(async () => { there = title(await (await fetch(url, { signal: AbortSignal.timeout(8000) })).text()); return there === here; }, 60000);
