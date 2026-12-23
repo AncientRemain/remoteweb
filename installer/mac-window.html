@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- The background of the Mac installer's window (the opened .dmg). scripts/mac-window.js draws it; macOS puts the
+     two icons on top, at the places in "build.dmg.contents" of package.json, with their names in black. The window is
+     as tall as this picture, title bar included, so the lowest 28 pixels never show. -->
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 660px; height: 440px; overflow: hidden; background: #f6f6f7; color: #17181b; font: 13px/19px system-ui, "Segoe UI", sans-serif; }
+  h1 { position: absolute; top: 22px; width: 100%; text-align: center; font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -.01em; }
+  .version { position: absolute; top: 48px; width: 100%; text-align: center; color: #565a62; }
+  svg { position: absolute; left: 298px; top: 133px; }
+  .steps { position: absolute; left: 32px; right: 32px; top: 266px; border: 1px solid #e2e3e6; border-radius: 10px; background: #fff; padding: 15px 18px 16px; }
+  .steps b { font-weight: 600; white-space: nowrap; }
+  .steps p { color: #565a62; margin-top: 5px; }
+  .steps p b { color: #17181b; }
+</style>
+<h1>Drag Beam Remote into Applications</h1>
+<div class="version"><script>document.write(`Version ${new URLSearchParams(location.search).get('version')} for Mac`)</script></div>
+<svg width="64" height="24" viewBox="0 0 64 24" fill="none" stroke="#6e727a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h58M50 3l10 9-10 9"/></svg>
+<div class="steps">
+  <b>The first time you open it</b>
+  <p>macOS stops it, because Beam Remote has no paid Apple certificate. Click <b>Done</b>, not Move to Trash. Then open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</p>
+</div>

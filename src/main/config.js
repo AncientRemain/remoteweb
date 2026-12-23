@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { MAC } = require('./platform');
 
 const RESOLUTIONS = ['native', '2160p', '1440p', '1080p', '900p', '720p', '540p', '480p', '360p'];
 const FPS = [10, 15, 24, 30, 45, 60, 75, 90, 120, 144, 165, 240];
@@ -110,6 +111,28 @@ const DEFAULTS = {
     accent2: '#e5a50a',
     theme: 'dark',
     background: 'solid',
+    wallpaper: '',
+    wallpaperDim: 30,
+    wallpaperBlur: 0,
+    wallpaperFit: 'cover',
+    wallpaperPos: 'center',
+    bgColor: '#0e0f11',
+    loginPos: 'center',
+    loginWidth: 360,
+    cardOpacity: 100,
+    cardBlur: 0,
+    cardBorder: true,
+    cardShadow: true,
+    cardOwnColor: false,
+    cardColor: '#151619',
+    loginText: 'auto',
+    logo: 'app',
+    logoFile: '',
+    logoSize: 36,
+    showName: true,
+    titleSize: 18,
+    buttonText: 'Connect',
+    footerText: '',
     radius: 8,
     font: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif',
   },
@@ -215,7 +238,29 @@ const SCHEMA = {
   'appearance.accent': { type: 'color', label: 'Accent colour', help: 'Buttons, switches, selections and the ping graph.' },
   'appearance.accent2': { type: 'color', label: 'Graph colour', help: 'The latency line in the stats graphs.' },
   'appearance.theme': { ...enumOf(['dark', 'light', 'system'], ['Dark', 'Light', 'Match the device']), label: 'Theme' },
-  'appearance.background': { ...enumOf(['solid', 'grid', 'aurora'], ['Plain', 'Dot grid', 'Soft glow']), label: 'Sign-in page background' },
+  'appearance.background': { ...enumOf(['solid', 'color', 'grid', 'aurora', 'image'], ['Plain (theme colour)', 'One colour', 'Dot grid', 'Soft glow', 'Wallpaper (your picture)']), label: 'Sign-in page background' },
+  'appearance.wallpaper': { type: 'text', max: 80, label: 'Wallpaper' },
+  'appearance.wallpaperDim': { type: 'int', min: 0, max: 90, step: 5, slider: true, unit: '%', label: 'Darken', help: 'Keeps the sign-in box easy to read on bright pictures.' },
+  'appearance.wallpaperBlur': { type: 'int', min: 0, max: 30, step: 1, slider: true, unit: 'px', label: 'Blur' },
+  'appearance.wallpaperFit': { ...enumOf(['cover', 'contain', 'center', 'tile'], ['Fill the screen', 'Fit the whole picture', 'Actual size, centred', 'Tile']), label: 'Fit' },
+  'appearance.wallpaperPos': { ...enumOf(['center', 'top', 'bottom', 'left', 'right'], ['Centre', 'Top', 'Bottom', 'Left', 'Right']), label: 'Keep in view', help: 'Which part of the picture stays visible when the screen is a different shape.' },
+  'appearance.bgColor': { type: 'color', label: 'Background colour' },
+  'appearance.loginPos': { ...enumOf(['center', 'left', 'right'], ['Centre', 'Left', 'Right']), label: 'Position', help: 'Phones always show it in the centre.' },
+  'appearance.loginWidth': { type: 'int', min: 280, max: 560, step: 10, slider: true, unit: 'px', label: 'Width' },
+  'appearance.cardOpacity': { type: 'int', min: 0, max: 100, step: 5, slider: true, unit: '%', label: 'Box opacity', help: '0% leaves only the fields and button on the background.' },
+  'appearance.cardBlur': { type: 'int', min: 0, max: 40, step: 1, slider: true, unit: 'px', label: 'Blur behind the box', help: 'Softens the background under a see-through box.' },
+  'appearance.cardBorder': { type: 'bool', label: 'Border' },
+  'appearance.cardShadow': { type: 'bool', label: 'Shadow' },
+  'appearance.cardOwnColor': { type: 'bool', label: 'Own box colour', help: 'Off: the theme\'s colour.' },
+  'appearance.cardColor': { type: 'color', label: 'Box colour' },
+  'appearance.loginText': { ...enumOf(['auto', 'light', 'dark'], ['Theme', 'Light', 'Dark']), label: 'Text colour', help: 'Light text suits dark pictures and see-through boxes, dark text suits bright ones.' },
+  'appearance.logo': { ...enumOf(['app', 'custom', 'none'], ['Beam Remote icon', 'My own logo', 'No logo']), label: 'Logo' },
+  'appearance.logoFile': { type: 'text', max: 80, label: 'Logo file' },
+  'appearance.logoSize': { type: 'int', min: 20, max: 120, step: 2, slider: true, unit: 'px', label: 'Logo size' },
+  'appearance.showName': { type: 'bool', label: 'Show the app name' },
+  'appearance.titleSize': { type: 'int', min: 14, max: 44, step: 1, slider: true, unit: 'px', label: 'Name size' },
+  'appearance.buttonText': { type: 'text', max: 24, label: 'Button text', placeholder: 'Connect' },
+  'appearance.footerText': { type: 'text', max: 200, label: 'Text under the box', help: 'For example who the PC belongs to, or who to ask for access. Leave empty for none.' },
   'appearance.radius': { type: 'int', min: 0, max: 16, label: 'Corner radius (px)' },
   'appearance.font': { type: 'text', max: 200, label: 'Font' },
 
@@ -233,6 +278,17 @@ const SCHEMA = {
   'privacy.browserCanChange': { type: 'bool', label: 'Let the streaming device change it', help: "Adds a \"This PC's monitor\" menu to the stream page's toolbar." },
   'app.updates': { ...enumOf(['auto', 'download', 'notify', 'off'], ['Install automatically', 'Download, then ask me', 'Just tell me', 'Off']), label: 'When a new version is out', help: 'Automatic updates install only after nobody has been connected for a few minutes. The app then starts again by itself, with remote access back on if it was on.' },
 };
+
+// What a Mac calls differently or can't do (the word "PC" itself is changed by src/web/mac.js).
+if (MAC) {
+  const differs = {
+    'app.startWithWindows': { label: 'Start when I log in' },
+    'app.updates': { ...enumOf(['auto', 'off'], ['Tell me', 'Off']), help: 'On a Mac, you download the new version and replace the old app with it yourself.' },
+    'security.blockWinKey': { label: 'Block the Command key', help: 'Stops the remote device from pressing ⌘ Command.' },
+    'stream.audio': { ...enumOf(['loopback', 'off'], ['On', 'Off']), help: 'macOS asks once whether Beam Remote may record this Mac\'s sound.' },
+  };
+  for (const [key, change] of Object.entries(differs)) Object.assign(SCHEMA[key], change);
+}
 
 const get = (obj, p) => p.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 function set(obj, p, value) {
@@ -290,7 +346,7 @@ function cleanLaunchApps(list) {
     seen.add(id);
     const file = a.path.trim();
     const given = typeof a.name === 'string' ? a.name.trim() : '';
-    const name = (given || path.basename(file).replace(/\.(exe|lnk|url|bat|cmd)$/i, '').trim()).slice(0, 40) || 'App';
+    const name = (given || file.split(/[\\/]/).pop().replace(/\.(exe|lnk|url|bat|cmd|app)$/i, '').trim()).slice(0, 40) || 'App';
     out.push({ id, name, path: file });
   }
   return out;

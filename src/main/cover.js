@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { BrowserWindow, screen, globalShortcut } = require('electron');
+const { WINDOWS } = require('./platform');
 
 const MODES = ['normal', 'black', 'dim', 'message', 'clock', 'picture', 'logo'];
 const LABELS = { normal: 'Normal', black: 'Black', dim: 'Dimmed', message: 'A message', clock: 'A clock', picture: 'A picture', logo: 'Floating logo' };
@@ -19,7 +20,7 @@ const DEFAULT_MESSAGE = 'This PC is being used remotely.';
 // Leaving a window out of capture needs Windows 10 version 2004 (build 19041) or newer;
 // older versions would show the cover as a black box in the stream instead.
 function isSupported() {
-  if (process.platform !== 'win32') return false;
+  if (!WINDOWS) return false;
   const build = Number(String(process.getSystemVersion ? process.getSystemVersion() : '').split('.')[2] || 0);
   return build >= 19041;
 }

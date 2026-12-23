@@ -28,6 +28,7 @@
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     alert: '<path d="M12 3l9.5 16.5h-19z"/><path d="M12 10v4M12 17h.01"/>',
     check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
@@ -57,7 +58,18 @@
   ];
   const pageName = id => (PAGES.find(p => p[0] === id) || [])[1] || '';
   // The Seller tab only exists on copies that can sell.
-  const visiblePages = () => PAGES.filter(([id]) => id !== 'seller' || (ST && ST.license && ST.license.canSell));
+  // On a Mac some things don't exist (virtual controllers, the Windows power settings, stream
+  // priority) and others are called something else (mac.js changes "this PC" to "this Mac").
+  const isMac = beam.mac;
+  const words = isMac ? BeamMac.text : s => s;
+  const NOT_ON_MAC = ['power', 'controllers', 'app.streamPriority', 'security.allowRestart', 'security.allowControllers'];
+  const here = id => !(isMac && NOT_ON_MAC.includes(id));
+  if (isMac) {
+    BeamMac.watch();
+    document.documentElement.classList.add('mac');
+    $('.side-search kbd').textContent = '⌘ K';
+  }
+  const visiblePages = () => PAGES.filter(([id]) => here(id) && (id !== 'seller' || (ST && ST.license && ST.license.canSell)));
 
   function toast(text, kind = '') {
     const t = document.createElement('div');
@@ -217,6 +229,8 @@
       ctl = `<div class="rangewrap"><input type="range" min="0" max="1000" value="${toSlider(v)}" data-key="${key}" data-log="1"><output>${mbps(v)} Mbps</output></div>`;
     } else if (r.type === 'num' && r.max <= 10) {
       ctl = `<div class="rangewrap"><input type="range" min="${r.min}" max="${r.max}" step="${r.step || 0.1}" value="${v}" data-key="${key}"><output>${v}×</output></div>`;
+    } else if (r.slider) {
+      ctl = `<div class="rangewrap"><input type="range" min="${r.min}" max="${r.max}" step="${r.step || 1}" value="${v}" data-key="${key}" data-unit="${esc(r.unit || '')}"><output>${v}${esc(r.unit || '')}</output></div>`;
     } else if (r.type === 'int' || r.type === 'num') {
       ctl = `<input type="number" data-key="${key}" value="${esc(v)}" min="${r.min}" max="${r.max}" step="${r.step || 1}" style="max-width:140px">`;
     } else if (r.type === 'text') {
@@ -229,7 +243,7 @@
     }
     return `<div class="field ${wide ? 'wide' : ''}">${lab}<div class="ctl">${ctl}</div></div>`;
   }
-  const fields = keys => `<div class="card">${keys.map(k => fieldHtml(k)).join('')}</div>`;
+  const fields = keys => `<div class="card">${keys.filter(here).map(k => fieldHtml(k)).join('')}</div>`;
 
   async function save(changes, quiet) {
     const r = await beam.updateConfig(changes);
@@ -256,7 +270,7 @@
       return;
     }
     if (t.dataset.log) t.nextElementSibling.textContent = `${mbps(fromSlider(+t.value))} Mbps`;
-    else if (t.type === 'range' && t.dataset.key) t.nextElementSibling.textContent = `${t.value}×`;
+    else if (t.type === 'range' && t.dataset.key) t.nextElementSibling.textContent = `${t.value}${t.dataset.unit != null ? t.dataset.unit : '×'}`;
     if (t.type === 'color') t.previousElementSibling.textContent = t.value;
     if (t.id === 'pw-new') strength(t.value, '#pw-strength');
     if (page === 'appearance') updatePreview();
@@ -313,6 +327,7 @@
     if (/NVIDIA/i.test(e)) return 'NVIDIA GPU';
     if (/AMD|AMF/i.test(e)) return 'AMD GPU';
     if (/Intel|QSV|Quick ?Sync/i.test(e)) return 'Intel GPU';
+    if (/VideoToolbox/i.test(e)) return 'This Mac\'s video chip';
     if (/MediaFoundation|External/i.test(e)) return 'GPU';
     if (/OpenH264|libvpx|libaom|SVT|dav1d/i.test(e)) return 'Processor';
     if (/^avc1|^vp0|^av01|^vp8/.test(e)) return h.hw ? 'GPU' : 'Auto';
@@ -397,7 +412,11 @@
   function alertsHtml() {
     let out = '';
     for (const p of ST.problems || []) out += note('warn', esc(p));
-    if (ST.inputError) out += note('bad', `<b>Mouse and keyboard control is unavailable.</b> ${esc(ST.inputError)}`);
+    if (isMac && ST.mac) {
+      const ask = (which, title, text) => note('warn', `<b>${title}</b> ${text}<div class="row" style="margin-top:8px"><button class="btn small primary" data-action="mac-permission" data-which="${which}">Open System Settings</button></div>`);
+      if (!ST.mac.screen) out += ask('screen', 'Beam Remote can\'t see your screen yet.', 'Turn it on under Screen Recording (newer Macs call it Screen & System Audio Recording), then quit and reopen the app.');
+      if (!ST.mac.accessibility) out += ask('accessibility', 'Beam Remote can\'t use the keyboard and mouse yet.', 'Turn it on under Accessibility. Until then, connected devices can only watch.');
+    } else if (ST.inputError) out += note('bad', `<b>Mouse and keyboard control is unavailable.</b> ${esc(ST.inputError)}`);
     if (ST.capInfo && ST.capInfo.webcodecs === false) out += note('warn', 'This PC can\'t encode WebSocket streams, so only WebRTC will work.');
     const fw = (STATUS && STATUS.firewall) || {};
     if (fw.state === 'blocked') {
@@ -405,7 +424,10 @@
         <div class="row" style="margin-top:8px"><button class="btn small" data-action="firewall-fix">Allow through Windows Firewall</button></div>`);
     }
     const u = (STATUS && STATUS.update) || {};
-    if (u.latest && u.state === 'available') {
+    if (u.latest && u.state === 'available' && u.manual) {
+      out += note('info', `<b>Version ${esc(u.latest)} is available.</b> Download it, quit Beam Remote, then drag the new one into Applications.
+        <div class="row" style="margin-top:8px"><button class="btn small primary" data-action="update-download">Open the download page</button><button class="btn small ghost" data-page-go="app">Update settings</button></div>`);
+    } else if (u.latest && u.state === 'available') {
       out += note('info', `<b>Version ${esc(u.latest)} is available.</b> ${ST.config.app.updates === 'auto' ? 'It downloads and installs by itself once nobody is connected.' : 'Download it now, then restart the app to finish.'}
         <div class="row" style="margin-top:8px"><button class="btn small primary" data-action="update-download">Download now</button><button class="btn small ghost" data-page-go="app">Update settings</button></div>`);
     } else if (u.latest && u.state === 'downloading') {
@@ -478,42 +500,66 @@
     if (box && page === 'power') { const html = powerBoxHtml(); if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; } }
   }
 
+  // Everything a restart or a timed sleep needs, in the order the setup button does it.
+  function powerItems(p) {
+    const c = ST.config, control = c.security.allowControl;
+    const cfgBtn = (key, on) => `<button class="btn small" data-action="power-cfg" data-key="${key}" data-value="${on ? 0 : 1}">${on ? 'Turn off' : 'Turn on'}</button>`;
+    const winBtn = (what, value, label) => `<button class="btn small" data-action="power-set" data-what="${what}" data-value="${value}">${label}</button>`;
+    const items = [
+      { ok: c.security.allowRestart && control, title: 'Allowed from a connected device',
+        text: !control ? 'Connected devices can only watch. Turn on control in Security & privacy first.' : c.security.allowRestart ? 'The stream page shows "Restart this PC" and "Sleep until…".' : 'The stream page can\'t restart this PC or put it to sleep.',
+        act: control ? cfgBtn('security.allowRestart', c.security.allowRestart) : '<button class="btn small" data-page-go="security">Open</button>' },
+      { ok: p.starts, title: 'Beam Remote starts with Windows',
+        text: p.starts ? 'It opens in the background after every sign-in.' : c.app.startWithWindows ? 'It\'s switched off in Task Manager\'s startup list.' : 'It only comes back after restarts asked for from the stream page.',
+        act: winBtn('starts', p.starts ? 0 : 1, p.starts ? 'Turn off' : 'Turn on') },
+    ];
+    if (c.network.tunnel !== 'none') items.push({ ok: c.network.tunnelAutoStart, title: 'Remote access starts with it',
+      text: !c.network.tunnelAutoStart ? 'Remote access stays off until someone turns it on.' : c.network.tunnel === 'cloudflare' ? 'It turns on by itself. A quick link gets a new address each time; your own domain keeps its address.' : 'It turns on by itself, at the same address.',
+      act: cfgBtn('network.tunnelAutoStart', c.network.tunnelAutoStart) });
+    items.push(
+      { ok: p.wakeTimers, title: 'The PC can wake itself up', text: p.wakeTimers ? 'Wake timers are on, so "Sleep until…" works.' : 'Wake timers are off, so a timed sleep couldn\'t end by itself.', act: winBtn('wakeTimers', p.wakeTimers ? 0 : 1, p.wakeTimers ? 'Turn off' : 'Turn on') },
+      { ok: !p.signInOnWake, title: 'No sign-in after waking', text: p.signInOnWake ? 'Windows asks for your PIN after waking, and Beam Remote can\'t get past that screen.' : 'The PC goes straight back to the desktop after waking.',
+        act: p.signInOnWakeLocked ? '<span class="muted">Set by a policy</span>' : winBtn('signInOnWake', p.signInOnWake ? 0 : 1, p.signInOnWake ? 'Stop asking' : 'Ask again') },
+      { ok: p.autoSignIn, title: 'Automatic sign-in after a restart', text: p.autoSignIn ? 'Windows signs in by itself after a restart.' : 'The PC waits at the sign-in screen until someone signs in. You turn this on in Windows.', act: `<button class="btn small" data-action="auto-signin">${p.autoSignIn ? 'Change' : 'Open in Windows'}</button>` });
+    return items;
+  }
+
+  const powerResult = r => ({
+    ok: 'Windows setting changed.', cancelled: 'Windows wasn\'t given permission, so its settings didn\'t change.', 'dry-run': 'Test copy: nothing was changed in Windows.',
+    unchanged: 'Windows accepted the change but kept its old setting. A policy or another power app on this PC may be setting it.',
+  }[r] || 'Windows couldn\'t change that setting.');
+  let powerBusy = false;
   function powerBoxHtml() {
     const p = POWER || ST.power || {};
     if (p.supported === false) return note('info', 'These settings are for Windows.');
-    const ready = p.autoSignIn && !p.signInOnWake && p.wakeTimers;
-    const row = (ok, title, text, action) => `<div class="statusline"><span class="dot ${ok ? 'good' : 'warn'}"></span><div class="pw-text"><span class="label">${title}</span><span class="msg">${text}</span></div>${action}</div>`;
-    const rows = [
-      row(p.autoSignIn, 'Sign in by itself after a restart',
-        p.autoSignIn ? 'After a restart, Windows signs in and Beam Remote starts on its own.' : 'After a restart, the PC waits at the sign-in screen until someone signs in.',
-        `<button class="btn small" data-action="auto-signin">${p.autoSignIn ? 'Change' : 'Turn on'}</button>`),
-      row(!p.signInOnWake, 'Skip sign-in after waking from sleep',
-        p.signInOnWake ? 'Windows asks for your PIN or password after waking, and Beam Remote can\'t get past that screen.' : 'The PC goes straight back to the desktop after waking.',
-        p.signInOnWakeLocked ? '<span class="muted">Set by a policy</span>' : `<button class="btn small" data-action="power-set" data-what="signInOnWake" data-value="${p.signInOnWake ? 0 : 1}">${p.signInOnWake ? 'Stop asking' : 'Ask again'}</button>`),
-      row(p.wakeTimers, 'Let the PC wake itself up',
-        p.wakeTimers ? 'Windows can wake this PC at a set time (wake timers are on).' : 'Wake timers are off, so a timed sleep couldn\'t wake up by itself.',
-        `<button class="btn small" data-action="power-set" data-what="wakeTimers" data-value="${p.wakeTimers ? 0 : 1}">${p.wakeTimers ? 'Turn off' : 'Turn on'}</button>`),
-      row(p.hibernate, 'Hibernate',
-        p.hibernate ? 'Available: "Sleep until…" can hibernate (uses no power) instead of sleeping.' : 'Not available on this PC, so "Sleep until…" uses sleep.', ''),
-    ];
-    const both = p.signInOnWake || !p.wakeTimers
-      ? '<div class="row" style="margin-top:12px"><button class="btn primary" data-action="power-set" data-what="remoteReady" data-value="1">Set both for remote use</button></div>' : '';
-    const how = p.autoSignIn ? '' : `<div style="margin-top:12px">${note('info', 'Automatic sign-in is changed in Windows\' own window, so your password is only ever typed into Windows. Untick <b>Users must enter a user name and password to use this computer</b>, press OK and enter your Windows password. If that box isn\'t there, first turn off <b>For improved security, only allow Windows Hello sign-in</b> in Settings, Accounts, Sign-in options. Anyone at the PC can then use it without a password.')}</div>`;
-    return section('Windows settings', ready ? 'This PC is ready: restarts and timed sleeps from the stream page come back by themselves.' : 'Each change asks for Windows\' permission first.',
-      `<div class="card rows power-rows">${rows.join('')}</div>${both}${how}`);
+    if (p.loading || p.supported === undefined) return '<div class="card empty">Checking Windows\' settings…</div>';
+    const items = powerItems(p), left = items.filter(i => !i.ok);
+    const onlySignIn = left.length === 1 && !p.autoSignIn;
+    const title = !left.length ? 'This PC is ready' : onlySignIn ? 'One step left' : `${left.length} ${left.length === 1 ? 'thing' : 'things'} to set up`;
+    const text = !left.length ? 'Restarts and timed sleeps from the stream page come back by themselves.'
+      : onlySignIn ? 'Everything else is set. The last step, automatic sign-in, is done in Windows\' own window.'
+        : 'One button sets up everything below. Windows asks for permission if one of its settings has to change.';
+    const btn = left.length ? `<div class="hero-main"><button class="btn big primary" data-action="power-setup" ${powerBusy ? 'disabled' : ''}>${icon('power')}${powerBusy ? 'Setting up…' : onlySignIn ? 'Finish in Windows' : 'Set up this PC'}</button></div>` : '';
+    const how = p.autoSignIn ? '' : `<div class="hero-extra pw-how"><b>In the Windows window</b><ol>
+        <li>Untick <b>Users must enter a user name and password to use this computer</b>, then press OK.</li>
+        <li>Type your Windows account password twice. It has to be the password, not your PIN.</li></ol>
+        <p>No such box? In Settings, Accounts, Sign-in options, turn off <b>For improved security, only allow Windows Hello sign-in</b>, then try again. With automatic sign-in on, anyone who can turn this PC on can use it.</p></div>`;
+    const rows = items.map(i => `<div class="statusline"><span class="dot ${i.ok ? 'good' : 'warn'}"></span><div class="pw-text"><span class="label">${i.title}</span><span class="msg">${i.text}</span></div>${i.act}</div>`).join('');
+    return `<div class="card hero"><div class="hero-state"><span class="dot ${left.length ? 'warn' : 'good'}"></span><div><h2>${title}</h2><p>${text}</p></div></div>${btn}${how}</div>
+      ${section('What it needs', '', `<div class="card rows power-rows">${rows}</div>`)}`;
   }
 
   function pagePower() {
-    if (!POWER) POWER = ST.power || null;
+    if (!POWER) POWER = ST.power && !ST.power.loading ? ST.power : null;
     loadPower(true);
+    const p = POWER || {};
     return `<div class="page-head"><div><h1>Power & sign-in</h1><p>Restart this PC or put it to sleep from the stream page, and get back in without anyone at the PC.</p></div></div>
       <div id="power-box">${powerBoxHtml()}</div>
-      ${section('From the stream page', '', fields(['security.allowRestart']))}
-      ${section('How it works', '', `<div class="card pad"><ol class="steps">
-        <li><b>Restart this PC</b><p>In the stream page's power menu. The PC restarts, signs in, Beam Remote opens and turns remote access back on, and the page reconnects by itself, usually within 1 to 3 minutes.</p></li>
-        <li><b>Sleep until…</b><p>Pick a time or how long. The PC sleeps (or hibernates, using no power) and wakes itself at that time. Beam Remote keeps the screen on for 10 minutes after waking, so you can connect.</p></li>
-        <li><b>Can't be timed: a full shutdown</b><p>Windows can't switch a PC that is completely off back on. Use "Sleep until…" with hibernate for that.</p></li>
-      </ol></div>`)}`;
+      ${section('Good to know', '', `<div class="card pad"><ul class="plain">
+        <li>A restart takes about 1 to 3 minutes. The page reconnects by itself.</li>
+        <li>"Sleep until…" wakes the PC at the time you pick, then keeps the screen on for 10 minutes.${p.hibernate ? ' It can also hibernate, which uses no power.' : ''}</li>
+        <li>A PC that is fully shut down can't turn itself back on.</li>
+      </ul></div>`)}`;
   }
 
   // ------------------------------------------------------------ Remote access
@@ -701,6 +747,7 @@
   }
 
   function privacyHtml() {
+    if (isMac) return note('info', 'The privacy screen isn\'t available on a Mac yet.');
     if (!ST.coverSupported) return note('warn', 'The privacy screen needs Windows 10 version 2004 or newer. On older versions it would cover the stream too.');
     const pic = ST.config.privacy.picture;
     const picRow = `<div class="field"><div class="lab"><b>Picture</b><p>Shown with "A picture". It's copied into the settings folder.</p></div>
@@ -736,7 +783,7 @@
 
   // ------------------------------------------------------------ Browser controls
   function pageBrowser() {
-    const sc = [['Ctrl + Alt + Shift + M', 'Show the toolbar'], ['Ctrl + Alt + Shift + S', 'Cycle the stats overlay'], ['Ctrl + Alt + Shift + F', 'Full screen (also captures Windows-key shortcuts in Chrome and Edge)'], ['Esc', 'Release the mouse in game mode'], ['Ctrl + V', 'Paste text from your device into the PC (with clipboard sharing on)']];
+    const sc = [['Ctrl + Alt + Shift + M', 'Show the toolbar'], ['Ctrl + Alt + Shift + S', 'Cycle the stats overlay'], ['Ctrl + Alt + Shift + F', 'Full screen (also captures shortcuts like Alt + Tab in Chrome and Edge)'], ['Esc', 'Release the mouse in game mode'], ['Ctrl + V', 'Paste text from your device into the PC (with clipboard sharing on)']];
     return `<div class="page-head"><div><h1>Browser controls</h1><p>Starting values for every browser. Each device can change these for itself in its own settings.</p></div></div>
       ${section('Mouse, touch and keyboard', '', fields(['client.mouseMode', 'client.touchMode', 'client.localCursor', 'client.scrollSpeed', 'client.invertScroll', 'client.clipboardSync']))}
       ${section('Picture adjustments', 'Starting values. Each device can change them in its own settings (Picture), with presets. The viewing browser does this, so it costs this PC and the stream nothing.', fields(['client.picBrightness', 'client.picContrast', 'client.picSaturation', 'client.picHue', 'client.picWarmth', 'client.picSharpen']))}
@@ -748,30 +795,118 @@
 
   function launchRowsHtml() {
     const list = (ST.config && ST.config.launchApps) || [];
-    if (!list.length) return '<div class="statusline"><span class="dot"></span><span class="label">None yet</span><span class="msg">Add games, Discord, Spotify… Shortcuts from the Start menu work too.</span></div>';
+    if (!list.length) return `<div class="statusline"><span class="dot"></span><span class="label">None yet</span><span class="msg">Add games, Discord, Spotify…${isMac ? '' : ' Shortcuts from the Start menu work too.'}</span></div>`;
     return list.map(a => `<div class="statusline"><span class="dot live"></span><span class="label">${esc(a.name)}</span><span class="msg" title="${esc(a.path)}">${esc(a.path)}</span><button class="btn small ghost" data-action="launch-remove" data-id="${esc(a.id)}">Remove</button></div>`).join('');
   }
 
   // ------------------------------------------------------------ Appearance
   function pageAppearance() {
-    return `<div class="page-head"><div><h1>Appearance</h1><p>Applies to this app and the page your devices see.</p></div></div>
-      <div class="grid2" style="margin-bottom:28px;align-items:start">
-        <div><div class="section-head"><div><h2>Sign-in page</h2></div></div>
-          <div class="card" style="padding-top:16px"><div class="preview" id="preview"><div class="pv-card"><img src="../../assets/icon.png" alt=""><h4 id="pv-name"></h4><p id="pv-text"></p><div class="pv-in"></div><div class="pv-btn"></div></div></div></div></div>
-        <div><div class="section-head"><div><h2>Brand</h2></div></div>${fields(['appearance.appName', 'appearance.welcomeText', 'appearance.accent', 'appearance.accent2'])}</div>
-      </div>
-      ${section('Style', '', fields(['appearance.theme', 'appearance.background', 'appearance.radius', 'appearance.font']))}
-      ${section('Custom CSS', 'For anything else, edit <code>custom.css</code> in the settings folder. It\'s added to both the browser page and this app; save it and refresh.',
-        `<div class="card pad row"><button class="btn" data-action="open-path" data-which="css">${icon('file')}Edit custom.css</button><button class="btn ghost" data-action="appearance-reset">Restore default look</button></div>`)}`;
+    const a = ST.config.appearance;
+    const f = keys => keys.map(k => fieldHtml(k)).join('');
+    const pic = (kind, name, label, help) => `<div class="field"><div class="lab"><b>${label}</b><p>${help}</p></div>
+      <div class="ctl" style="gap:8px;align-items:center"><span class="faint">${name ? 'Chosen' : 'None chosen'}</span>
+        <button class="btn small" data-action="loginpic-pick" data-kind="${kind}">${icon('image')}${name ? 'Change…' : 'Upload…'}</button>${name ? `<button class="btn small ghost" data-action="loginpic-remove" data-kind="${kind}">Remove</button>` : ''}</div></div>`;
+    const wallOn = a.background === 'image' && a.wallpaper;
+    return `<div class="page-head"><div><h1>Appearance</h1><p>Applies to this app and the page your devices see. Changes reach the sign-in page the next time it opens.</p></div></div>
+      <div class="appear">
+        <div class="appear-set">
+          ${section('Brand', '', fields(['appearance.appName', 'appearance.welcomeText', 'appearance.accent', 'appearance.accent2']))}
+          ${section('Background', 'Behind the sign-in box. Anyone who opens the page sees it, before signing in.', `<div class="card">${f(['appearance.background'])}
+            ${a.background === 'color' ? f(['appearance.bgColor']) : ''}
+            ${pic('wallpaper', a.wallpaper, 'Wallpaper', 'JPG, PNG, WebP or GIF, up to 15 MB. A wide picture (1920 × 1080 or bigger) looks best.')}
+            ${wallOn ? f(['appearance.wallpaperFit', 'appearance.wallpaperPos', 'appearance.wallpaperDim', 'appearance.wallpaperBlur']) : ''}</div>`)}
+          ${section('Sign-in box', '', `<div class="card">${f(['appearance.loginPos', 'appearance.loginWidth', 'appearance.cardOpacity', 'appearance.cardBlur', 'appearance.cardBorder', 'appearance.cardShadow', 'appearance.cardOwnColor'])}
+            ${a.cardOwnColor ? f(['appearance.cardColor']) : ''}${f(['appearance.loginText'])}</div>`)}
+          ${section('Logo and text', '', `<div class="card">${f(['appearance.logo'])}
+            ${a.logo === 'custom' || a.logoFile ? pic('logo', a.logoFile, 'Your logo', 'JPG, PNG, WebP or GIF, up to 4 MB. A square PNG with a see-through background looks best.') : ''}
+            ${a.logo !== 'none' ? f(['appearance.logoSize']) : ''}${f(['appearance.showName'])}${a.showName !== false ? f(['appearance.titleSize']) : ''}
+            ${f(['appearance.buttonText', 'appearance.footerText'])}</div>`)}
+          ${section('Style', 'Also used by this app and the stream page.', fields(['appearance.theme', 'appearance.radius', 'appearance.font']))}
+          ${section('Custom CSS', 'For anything else, edit <code>custom.css</code> in the settings folder. It\'s added to both the browser page and this app; save it and refresh.',
+            `<div class="card pad row"><button class="btn" data-action="open-path" data-which="css">${icon('file')}Edit custom.css</button><button class="btn ghost" data-action="appearance-reset">Restore default look</button></div>`)}
+        </div>
+        <div class="appear-pv"><div class="section-head"><div><h2>Preview</h2></div></div>
+          <div class="lp-frame" id="preview"><div class="lp"><div class="lp-backdrop"></div><div class="lp-login"><div class="lp-wrap"><div class="lp-card">
+            <img class="lp-logo" alt=""><h1 class="lp-name"></h1><p class="lp-msg"></p>
+            <div class="lp-field"><span>Password</span><div class="lp-in"></div></div>
+            <div class="lp-check"><i></i><span>Keep me signed in on this device</span></div>
+            <div class="lp-btn"></div></div><p class="lp-foot"></p></div></div></div></div>
+          <p class="faint" style="margin:8px 2px 0;font-size:12px">How the page looks on a 1280 × 720 screen.</p>
+        </div>
+      </div>`;
+  }
+  // Sign-in page look from the Appearance settings. The same function is in app.js (preview) and client.js (the page).
+  const LOGIN_PIC = { wallpaper: /^login-wallpaper-[a-f0-9]{8}\.(png|jpe?g|webp|gif)$/, logo: /^login-logo-[a-f0-9]{8}\.(png|jpe?g|webp|gif)$/ };
+  function loginLook(a, urls) {
+    const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+    const hex = v => /^#[0-9a-f]{6}$/i.test(v || '');
+    const wall = a.background === 'image' && LOGIN_PIC.wallpaper.test(a.wallpaper || '') && urls.wallpaper;
+    const bg = wall ? 'image' : a.background === 'image' ? 'solid' : (a.background || 'solid');
+    const fit = { cover: ['cover', 'no-repeat'], contain: ['contain', 'no-repeat'], center: ['auto', 'no-repeat'], tile: ['auto', 'repeat'] }[a.wallpaperFit] || ['cover', 'no-repeat'];
+    const vars = {
+      '--wallpaper': wall ? `url("${urls.wallpaper}")` : 'none',
+      '--wp-dim': String(n(a.wallpaperDim, 0, 90, 30) / 100),
+      '--wp-blur': `${n(a.wallpaperBlur, 0, 30, 0)}px`,
+      '--wp-size': fit[0], '--wp-repeat': fit[1],
+      '--wp-pos': ({ top: 'center top', bottom: 'center bottom', left: 'left center', right: 'right center' })[a.wallpaperPos] || 'center',
+      '--bg-color': hex(a.bgColor) ? a.bgColor : '#0e0f11',
+      '--login-w': `${n(a.loginWidth, 280, 560, 360)}px`,
+      '--card-alpha': `${n(a.cardOpacity, 0, 100, 100)}%`,
+      '--card-blur': `${n(a.cardBlur, 0, 40, 0)}px`,
+      '--card-color': a.cardOwnColor && hex(a.cardColor) ? a.cardColor : 'var(--surface)',
+      '--logo-size': `${n(a.logoSize, 20, 120, 36)}px`,
+      '--title-size': `${n(a.titleSize, 14, 44, 18)}px`,
+    };
+    const attrs = {
+      bg, loginPos: ['left', 'right'].includes(a.loginPos) ? a.loginPos : 'center',
+      loginText: ['light', 'dark'].includes(a.loginText) ? a.loginText : 'auto',
+      cardBorder: a.cardBorder === false ? '0' : '1', cardShadow: a.cardShadow === false ? '0' : '1',
+    };
+    const logo = a.logo === 'none' ? '' : (a.logo === 'custom' && LOGIN_PIC.logo.test(a.logoFile || '') && urls.logo) ? urls.logo : urls.icon;
+    return { vars, attrs, logo, showName: a.showName !== false, button: String(a.buttonText || '').trim() || 'Connect', footer: String(a.footerText || '').trim() };
+  }
+  async function loadLoginThumbs() {
+    for (const kind of ['wallpaper', 'logo']) {
+      const name = (kind === 'wallpaper' ? ST.config.appearance.wallpaper : ST.config.appearance.logoFile) || '';
+      ST.lpFor = ST.lpFor || {}; ST.lpThumb = ST.lpThumb || {};
+      if (ST.lpFor[kind] === name) continue;
+      ST.lpFor[kind] = name;
+      ST.lpThumb[kind] = name ? await beam.loginPicThumb(kind) : '';
+      updatePreview();
+    }
+  }
+  // The preview reads the fields as they are now, so it follows sliders and typing before they're saved.
+  function liveAppearance() {
+    const a = { ...ST.config.appearance };
+    for (const el of document.querySelectorAll('[data-key^="appearance."]')) {
+      const k = el.dataset.key.slice(11);
+      const r = ST.schema[el.dataset.key] || {};
+      a[k] = el.type === 'checkbox' ? el.checked : (r.type === 'int' || r.type === 'num') ? Number(el.value) : el.value;
+    }
+    return a;
   }
   function updatePreview() {
-    const p = $('#preview');
-    if (!p) return;
-    const val = k => { const el = document.querySelector(`[data-key="${k}"]`); return el ? el.value : get(ST.config, k); };
-    p.querySelector('.pv-btn').style.background = val('appearance.accent');
-    $('#pv-name').textContent = val('appearance.appName');
-    $('#pv-text').textContent = val('appearance.welcomeText');
+    const frame = $('#preview');
+    if (!frame) return;
+    loadLoginThumbs();
+    const a = liveAppearance();
+    const lp = frame.querySelector('.lp');
+    const look = loginLook(a, { wallpaper: (ST.lpThumb || {}).wallpaper, logo: (ST.lpThumb || {}).logo, icon: '../../assets/icon.png' });
+    for (const [k, v] of Object.entries(look.vars)) lp.style.setProperty(k, v);
+    Object.assign(lp.dataset, look.attrs);
+    lp.dataset.theme = a.theme === 'light' ? 'light' : 'dark';
+    lp.style.setProperty('--lp-accent', a.accent);
+    lp.style.setProperty('--lp-radius', `${Number(a.radius) || 0}px`);
+    lp.style.setProperty('--lp-font', a.font);
+    const logo = lp.querySelector('.lp-logo');
+    logo.hidden = !look.logo; if (look.logo && logo.getAttribute('src') !== look.logo) logo.src = look.logo;
+    const name = lp.querySelector('.lp-name'); name.textContent = a.appName; name.hidden = !look.showName;
+    lp.querySelector('.lp-msg').textContent = a.welcomeText;
+    lp.querySelector('.lp-btn').textContent = look.button;
+    const foot = lp.querySelector('.lp-foot'); foot.textContent = look.footer; foot.hidden = !look.footer;
+    lp.style.transform = `scale(${frame.clientWidth / 1280})`;
   }
+  window.addEventListener('resize', () => { if (page === 'appearance') updatePreview(); });
 
   // ------------------------------------------------------------ App & updates
   const RELEASES = 'https://github.com/AncientRemain/remoteweb/releases';
@@ -783,7 +918,7 @@
       case 'disabled': label = 'Off'; msg = esc(u.message || 'Updates are checked only in the installed app.'); break;
       case 'idle': label = 'Not checked yet'; msg = `Version ${esc(u.current || ST.version)}`; btn = '<button class="btn small" data-action="update-check">Check now</button>'; break;
       case 'checking': dot = 'warn'; label = 'Checking'; msg = 'Looking for a new version…'; break;
-      case 'available': dot = 'warn'; label = 'Update available'; msg = `Version ${esc(u.latest)} is out (you have ${esc(u.current)}).`; btn = '<button class="btn small primary" data-action="update-download">Download</button>'; break;
+      case 'available': dot = 'warn'; label = 'Update available'; msg = `Version ${esc(u.latest)} is out (you have ${esc(u.current)}).`; btn = `<button class="btn small primary" data-action="update-download">${u.manual ? 'Open the download page' : 'Download'}</button>`; break;
       case 'downloading': dot = 'warn'; label = 'Downloading'; msg = `Version ${esc(u.latest)} · ${u.progress || 0}%`; btn = `<div class="progress"><i style="width:${u.progress || 0}%"></i></div>`; break;
       case 'ready': dot = 'good'; label = 'Ready to install'; msg = `Version ${esc(u.latest)} is downloaded.`; btn = '<button class="btn small primary" data-action="update-install">Restart and update</button>'; break;
       case 'installing': dot = 'warn'; label = 'Installing'; msg = 'The app closes, updates and opens again by itself.'; break;
@@ -834,7 +969,7 @@
       ${section('Updates', 'New versions come from github.com/AncientRemain/remoteweb. Nothing is downloaded while someone is streaming.',
         `<div class="card"><div id="update-box">${updateHtml()}</div>${fieldHtml('app.updates')}</div>`)}
       ${section('Web server', '', fields(['server.port', 'server.bindAddress', 'server.https', 'server.httpsPort']))}
-      ${section('Administrator mode', 'Windows doesn\'t let normal apps click or type into programs running as administrator (Task Manager, installers, some games). Restart as administrator to control those too. The UAC prompt and lock screen can never be streamed.',
+      ${isMac ? '' : section('Administrator mode', 'Windows doesn\'t let normal apps click or type into programs running as administrator (Task Manager, installers, some games). Restart as administrator to control those too. The UAC prompt and lock screen can never be streamed.',
         '<div class="card pad"><button class="btn" data-action="restart-admin">Restart as administrator</button></div>')}
       ${section('Settings file', 'Everything here is stored in <code>config.json</code>. Edit it by hand if you like; the app reloads it when you save. It never contains your password, so it\'s safe to share.',
         `<div class="card pad"><div class="row">
@@ -848,8 +983,8 @@
       ${section('Diagnostics', '', `<div class="card rows kv">
           ${kv('Version', esc(ST.version))}
           ${kv('Keyboard and mouse', ST.inputError ? `<span class="bad">${esc(ST.inputError)}</span>` : 'Working')}
-          <div><span class="key">Windows Firewall</span><span id="fw-value">${firewallHtml()}</span></div>
-          ${kv('System sound', `${esc(au.state || 'off')}${au.format ? ` · ${esc(au.format)}` : ''}${au.message ? ` · ${esc(au.message)}` : ''}`)}
+          ${isMac ? '' : `<div><span class="key">Windows Firewall</span><span id="fw-value">${firewallHtml()}</span></div>
+          ${kv('System sound', `${esc(au.state || 'off')}${au.format ? ` · ${esc(au.format)}` : ''}${au.message ? ` · ${esc(au.message)}` : ''}`)}`}
           ${kv('WebSocket encoder', ci.webcodecs ? 'Available' : '<span class="warn">Not available</span>')}
           ${kv('Opus sound encoder', ci.audioEncoder ? 'Available' : '<span class="warn">Not available</span>')}
           ${kv('App CPU use', cpu)}
@@ -865,7 +1000,7 @@
       { done: ST.auth.signedInOnce, title: 'Try it on this PC', text: 'Open the page in your browser and sign in.', action: ['open-local', 'Open in browser'] },
       { done: urls.some(u => u.kind === 'remote' || u.kind === 'tailscale'), title: 'Set up remote access', text: 'Quick link, your own domain, Tailscale or port forwarding.', go: ['remote', 'Remote access'] },
       { done: ST.auth.totpEnabled, title: 'Turn on two-step sign-in', text: 'Recommended. A code from your phone on top of the password.', go: ['security', 'Security'] },
-      { done: ST.config.app.startWithWindows, title: 'Start with Windows', text: 'Optional. Keeps the PC reachable after a restart.', go: ['app', 'App settings'] },
+      { done: ST.config.app.startWithWindows, title: isMac ? 'Start when I log in' : 'Start with Windows', text: 'Optional. Keeps the PC reachable after a restart.', go: ['app', 'App settings'] },
     ];
   }
   const setupLeft = () => (ST && STATUS ? checks().slice(0, 3).filter(c => !c.done).length : 0);
@@ -891,13 +1026,16 @@
           <li><b>Port forwarding</b><p>Forward the port on your router and turn on HTTPS. Pair it with two-step sign-in.</p></li>
         </ol></div>`)}
       ${section('Questions and fixes', '', `<div class="card faq">
-        <details><summary>The picture is black or frozen</summary><p>Windows hides the lock screen and administrator (UAC) prompts from every screen-capture app. Turn on "Keep this PC awake" and don't lock the PC (Win+L) while you're away. If a game runs in exclusive full screen, switch it to borderless window.</p></details>
-        <details><summary>I can see the screen but can't click some windows</summary><p>Those programs run as administrator. Go to App &amp; updates → Restart as administrator.</p></details>
+        ${isMac ? `<details><summary>The picture is black or missing</summary><p>macOS only shows the screen to apps you allow: System Settings → Privacy &amp; Security → Screen Recording. macOS asks again about once a month, and someone has to answer that at the Mac. Turn on "Keep this Mac awake" and don't lock the Mac while you're away.</p></details>
+        <details><summary>I can see the screen but clicks and keys do nothing</summary><p>Allow Beam Remote in System Settings → Privacy &amp; Security → Accessibility. If it's already on, turn it off and on again: macOS can forget it after an update.</p></details>
+        <details><summary>There's no sound</summary><p>macOS asks once whether Beam Remote may record this Mac's sound. If the answer was no, turn it on in System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording, then turn Sound off and on. It needs macOS 14.2 or newer.</p></details>`
+    : `<details><summary>The picture is black or frozen</summary><p>Windows hides the lock screen and administrator (UAC) prompts from every screen-capture app. Turn on "Keep this PC awake" and don't lock the PC (Win+L) while you're away. If a game runs in exclusive full screen, switch it to borderless window.</p></details>
+        <details><summary>I can see the screen but can't click some windows</summary><p>Those programs run as administrator. Go to App &amp; updates → Restart as administrator.</p></details>`}
         <details><summary>It's laggy or blurry</summary><p>Open the toolbar (move the mouse to the top edge) → Quality, and try Balanced or Data saver. The stats overlay shows ping (the network round trip) and latency (from the PC's screen to yours). On Wi-Fi, a 5 GHz network helps.</p></details>
         <details><summary>It switched to "web stream"</summary><p>WebRTC couldn't find a direct path between your networks, which is common on mobile data and strict work networks, so the stream goes through the tunnel instead. It still works with slightly higher latency. A TURN server (Remote access → Direct connections) can fix it.</p></details>
-        <details><summary>How do I type on my phone?</summary><p>Tap the keyboard button in the toolbar. For text that won't paste, use the clipboard button → Type on the PC. The keys button has the Windows key, Alt+Tab, Task Manager and arrow keys.</p></details>
-        <details><summary>Sound echoes when I test on this PC</summary><p>The page plays the PC's sound back into itself. Mute the browser tab, or set Sound to "On, and mute this PC's speakers".</p></details>
-        <details><summary>Can friends use it?</summary><p>Yes. Give them the installer. Each person installs it on their own PC and chooses their own password; nobody can reach anyone else's PC. Windows may say it's an unrecognised app the first time: More info → Run anyway.</p></details>
+        <details><summary>How do I type on my phone?</summary><p>Tap the keyboard button in the toolbar. For text that won't paste, use the clipboard button → Type on the PC. The keys button has ${isMac ? 'Spotlight, the app switcher, Force Quit' : 'the Windows key, Alt+Tab, Task Manager'} and arrow keys.</p></details>
+        <details><summary>Sound echoes when I test on this PC</summary><p>The page plays the PC's sound back into itself. Mute the browser tab${isMac ? '' : ', or set Sound to "On, and mute this PC\'s speakers"'}.</p></details>
+        <details><summary>Can friends use it?</summary><p>Yes, on Windows and on a Mac: the download page has a file for each. Everyone installs it on their own computer, types an activation code (or asks for access there) and chooses their own password; nobody can reach anyone else's computer. The first time, Windows may say it's an unrecognised app: More info → Run anyway. A Mac stops it: click Done, then System Settings → Privacy &amp; Security → Open Anyway.</p>${ST.license && ST.license.downloadUrl ? `<p><button class="btn small" data-action="copy" data-url="${esc(ST.license.downloadUrl)}">${icon('copy')}Copy the download link</button></p>` : ''}</details>
         <details><summary>Can I change things without editing code?</summary><p>Every setting is on these pages and in <code>config.json</code> (App &amp; updates → Edit config.json). Presets, colours, the name and the sign-in message can all be changed there, and <code>custom.css</code> restyles anything.</p></details>
       </div>`)}`;
   }
@@ -1045,10 +1183,10 @@
           <li><b>Make a code</b><p>One per buyer, right here. Codes never expire, and each one works once, on one PC.</p></li>
           <li><b>Get paid first</b><p>${price}, before you hand over the code.</p></li>
           <li><b>Give them the link and the code</b><p>The download link is below, and the code is in your list.</p></li>
-          <li><b>They install it and type the code</b><p>On their Windows PC, the first screen asks for it. Once it's used, it shows as Sold here.</p></li>
+          <li><b>They install it and type the code</b><p>On their own computer, Windows or Mac, the first screen asks for it. Once it's used, it shows as Sold here.</p></li>
         </ol></div>`)}
       ${section('Download link', 'Give this to buyers, or let them scan the QR code.', `<div class="card"><div class="statusline"><span class="msg mono sell-link">${link}</span><button class="btn small" data-action="copy" data-url="${link}">${icon('copy')}Copy</button><button class="btn small" data-action="qr" data-url="${link}">${icon('qr')}QR code</button></div></div>
-        <p class="sell-fine">Buyers download the installer there, run it on their Windows PC and type their code on the first screen. Windows may warn about an unrecognised app the first time: More info, then Run anyway.</p>`)}
+        <p class="sell-fine">The page has one file for Windows and one for Mac. Buyers install theirs and type the code on the first screen. The first time, Windows may warn about an unrecognised app: More info, then Run anyway. A Mac stops it: click Done, then System Settings, Privacy &amp; Security, Open Anyway.</p>`)}
       ${section('Questions', '', `<div class="card faq">
           <details><summary>A code doesn't work</summary><p>Codes never use 0, O, 1 or I, so check for those first. Still stuck? Cancel it here and make a new one.</p></details>
           <details><summary>It says the code was already used</summary><p>Each code works on one PC only. If it was typed on the wrong PC, there's no undo: they need a new code.</p></details>
@@ -1206,14 +1344,14 @@
     const [dot, label, msg] = L.revoked ? ['bad', 'Access removed', 'The owner removed this copy\'s access. It unlocks by itself if they give it back.'] : map[L.kind] || map.none;
     return `<div class="card"><div class="statusline"><span class="dot ${dot}"></span><span class="label">${label}</span><span class="msg">${msg}</span>
       ${!L.revoked && (L.kind === 'user' || L.kind === 'none') ? '<button class="btn small" data-action="activate">Enter a code</button>' : ''}${L.canSell ? '<button class="btn small" data-page-go="seller">Seller tab</button>' : ''}</div>
-      ${L.kind !== 'hub' && L.activated ? '<p class="act-note">This copy checks in with the activation server now and then, sending this PC\'s name, Windows version and app version.</p>' : ''}</div>`;
+      ${L.kind !== 'hub' && L.activated ? '<p class="act-note">This copy checks in with the activation server now and then, sending this PC\'s name, system version and app version.</p>' : ''}</div>`;
   }
 
   const PAGE_FNS = () => ({ home: pageHome, seller: pageSeller, power: pagePower, remote: pageRemote, quality: pageQuality, security: pageSecurity, controllers: pageControllers, browser: pageBrowser, appearance: pageAppearance, app: pageApp, guide: pageGuide });
 
   // ------------------------------------------------------------ search
   // Finds any setting, section, button or help topic on every page. Matches open their page
-  // and point at the spot. Ctrl+K (or Ctrl+F, or /) jumps to the box.
+  // and point at the spot. Ctrl+K (or Ctrl+F, or /) jumps to the box; on a Mac, ⌘K.
   const SYNONYMS = {
     gamepad: ['controller'], joystick: ['controller'], xbox: ['controller'], playstation: ['controller'], ps5: ['controller'], rumble: ['vibration'], vibrate: ['vibration'],
     dark: ['theme'], light: ['theme'], colour: ['color', 'accent'], color: ['accent', 'colour'], logo: ['icon', 'app name'],
@@ -1240,7 +1378,7 @@
   function buildSearchIndex() {
     const items = [];
     const doc = html => new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
-    const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+    const text = el => (el ? words(el.textContent.replace(/\s+/g, ' ').trim()) : '');
     for (const [id, name] of visiblePages()) {
       let d;
       try { d = doc(PAGE_FNS()[id]()); } catch { continue; }
@@ -1261,6 +1399,8 @@
         });
         sec.querySelectorAll('details summary').forEach(sm => items.push({ page: id, kind: 'Help', title: text(sm), text: text(sm.parentElement.querySelector('p')), section: h, target: { summary: text(sm) } }));
         sec.querySelectorAll('ol.steps > li').forEach(li => items.push({ page: id, kind: 'Help', title: text(li.querySelector('b')), text: text(li.querySelector('p')), section: h, target: { section: h } }));
+        sec.querySelectorAll('.power-rows .statusline').forEach(r => items.push({ page: id, kind: 'Setting', title: text(r.querySelector('.label')), text: text(r.querySelector('.msg')), section: h, target: { section: h } }));
+        sec.querySelectorAll('ul.plain > li').forEach(li => items.push({ page: id, kind: 'Help', title: h, text: text(li), section: h, target: { section: h } }));
       });
     }
     searchIndex = items;
@@ -1291,11 +1431,10 @@
   }
 
   function markWords(str, q) {
-    let out = esc(str);
-    for (const w of q.toLowerCase().split(/\s+/).filter(x => x.length > 1)) {
-      out = out.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\  // ------------------------------------------------------------ actions')})`, 'ig'), '<mark>$1</mark>');
-    }
-    return out;
+    const parts = q.split(/\s+/).filter(x => x.length > 1).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!parts.length) return esc(str);
+    // Splitting on a group keeps what matched, at every odd place.
+    return String(str).split(new RegExp(`(${parts.join('|')})`, 'i')).map((x, i) => (i % 2 ? `<mark>${esc(x)}</mark>` : esc(x))).join('');
   }
 
   function renderSearch() {
@@ -1368,14 +1507,14 @@
   });
   addEventListener('keydown', e => {
     const typing = e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
-    if ((e.ctrlKey && (e.key === 'k' || e.key === 'K' || e.key === 'f' || e.key === 'F')) || (e.key === '/' && !typing)) {
+    if (((isMac ? e.metaKey : e.ctrlKey) && /^[kf]$/i.test(e.key)) || (e.key === '/' && !typing)) {
       e.preventDefault();
       searchBox.focus();
       searchBox.select();
     }
   });
 
-  // A Windows notification (e.g. "update available") was clicked: show that spot.
+  // A notification (e.g. "update available") was clicked: show that spot.
   beam.onGoto(g => {
     clearSearch();
     if (g && g.page) page = g.page;
@@ -1433,6 +1572,24 @@
         if (r && r.error) toast(r.error, 'error');
         else if (r && r.name) { ST.config.privacy.picture = r.name; render(); toast('Picture saved', 'ok'); }
         break;
+      }
+      case 'loginpic-pick': {
+        const kind = b.dataset.kind;
+        const r = await beam.loginPicPick(kind);
+        if (r && r.error) toast(r.error, 'error');
+        else if (r && r.name) {
+          if (kind === 'wallpaper') { ST.config.appearance.wallpaper = r.name; ST.config.appearance.background = 'image'; } else { ST.config.appearance.logoFile = r.name; ST.config.appearance.logo = 'custom'; }
+          ST.lpFor = { ...(ST.lpFor || {}), [kind]: r.name }; ST.lpThumb = { ...(ST.lpThumb || {}), [kind]: r.thumb };
+          render(); toast(kind === 'wallpaper' ? 'Wallpaper saved' : 'Logo saved', 'ok');
+        }
+        break;
+      }
+      case 'loginpic-remove': {
+        const kind = b.dataset.kind;
+        await beam.loginPicRemove(kind);
+        const ap = ST.config.appearance;
+        if (kind === 'wallpaper') { ap.wallpaper = ''; if (ap.background === 'image') ap.background = 'solid'; } else { ap.logoFile = ''; if (ap.logo === 'custom') ap.logo = 'app'; }
+        render(); break;
       }
       case 'cover-picture-clear': await beam.coverClearPicture(); ST.config.privacy.picture = ''; render(); break;
       case 'cover-test': {
@@ -1523,18 +1680,36 @@
         toast(on ? 'Streaming is on' : 'Streaming is off. Anyone connected was disconnected.', 'ok');
         break;
       }
+      case 'mac-permission': beam.macPermission(b.dataset.which); break;
+      case 'power-cfg': await save({ [b.dataset.key]: b.dataset.value === '1' }); render(); break;
+      case 'power-setup': {
+        // Windows' permission prompt isn't part of the stream, so a connected device can't answer it.
+        if (STATUS.clients.length && !confirm('Are you at the PC?\n\nWindows may ask for permission, and that prompt can\'t be seen or clicked from a connected device.')) break;
+        powerBusy = true; render();
+        let r = null;
+        try { r = await beam.powerSetup(); } catch { /* shown below */ } finally { powerBusy = false; }
+        if (r && r.power) { POWER = r.power; powerAt = Date.now(); }
+        const res = r ? r.result : 'failed', left = powerItems(POWER || {}).filter(i => !i.ok);
+        render();
+        if (res !== 'ok') toast(powerResult(res), 'error');
+        else if (!left.length) toast('This PC is ready.', 'ok');
+        else if (r.signIn === 'on') toast(`Still left: ${left[0].title}.`, 'error');
+        else if (r.signIn === 'ok') toast('Almost done. Finish automatic sign-in in the Windows window that just opened.', 'ok');
+        else toast(r.signIn === 'dry-run' ? 'Test copy: Windows\' window wasn\'t opened.' : 'Everything else is set. Windows\' sign-in window wasn\'t opened, so that step is still left.', 'error');
+        break;
+      }
       case 'power-set': {
         b.disabled = true;
         const r = await beam.powerSet(b.dataset.what, b.dataset.value === '1');
         if (r && r.power) { POWER = r.power; powerAt = Date.now(); }
-        const res = r && r.result;
-        toast(res === 'ok' ? 'Windows setting changed' : res === 'cancelled' ? 'Windows wasn\'t given permission, so nothing changed.' : res === 'dry-run' ? 'Test copy: nothing was changed in Windows.' : 'Windows couldn\'t change that setting.', res === 'ok' ? 'ok' : 'error');
+        const res = r ? r.result : 'failed';
+        toast(powerResult(res), res === 'ok' ? 'ok' : 'error');
         render();
         break;
       }
       case 'auto-signin': {
         const r = await beam.openAutoSignIn();
-        toast(r === 'dry-run' ? 'Test copy: Windows\' window wasn\'t opened.' : 'Windows asks for permission, then opens its sign-in window. This page updates when you\'re done.');
+        toast(r === 'ok' ? 'Finish in the Windows window that just opened. This page updates when you\'re done.' : r === 'dry-run' ? 'Test copy: Windows\' window wasn\'t opened.' : powerResult(r), r === 'ok' ? 'ok' : 'error');
         break;
       }
       case 'domain-setup': case 'domain-overwrite': case 'domain-relogin': {

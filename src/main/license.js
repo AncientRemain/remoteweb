@@ -42,6 +42,7 @@ const MAX_FOUNDER_WAIT = 100; // early copies waiting for the owner to let them 
 const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 // "Windows 11" / "Windows 10", from the build number.
 function windowsName() {
+  if (process.platform === 'darwin') return 'macOS';
   const build = Number(String(os.release()).split('.')[2]) || 0;
   return build >= 22000 ? 'Windows 11' : build ? 'Windows 10' : os.type();
 }
@@ -85,6 +86,10 @@ function readLicense(token, publicKey) {
 // This PC's id: a hash of Windows' machine id (the same after reinstalling the app).
 function machineGuid() {
   try {
+    if (process.platform === 'darwin') {
+      const id = /"IOPlatformUUID" = "([^"]+)"/.exec(execFileSync('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], { encoding: 'utf8', timeout: 5000 }));
+      return id ? id[1].toLowerCase() : null;
+    }
     const out = execFileSync('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
     const m = /MachineGuid\s+REG_SZ\s+(\S+)/i.exec(out);
     return m ? m[1].toLowerCase() : null;

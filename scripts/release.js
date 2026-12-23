@@ -4,6 +4,8 @@
 //   npm run release                       build, then publish v<version from package.json>
 //   npm run release -- --no-build         publish what is already in dist/
 //   npm run release -- --notes-file=CHANGES.md
+//   npm run release -- --mac=<folder>     also publish the Mac app: the folder holds the .dmg of this version,
+//                                         downloaded from the "Mac app" run on GitHub's Actions page
 //   npm run release -- --dry-run          show what would happen, change nothing
 //
 // Needs a GitHub token with permission to create releases on the repository: GH_TOKEN or
@@ -13,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
@@ -79,6 +82,31 @@ function request(method, url, { body, headers = {}, file } = {}) {
   });
 }
 
+const WINDOWS = `Beam-Remote-Windows-${version}.exe`;
+const MAC = `Beam-Remote-Mac-${version}.dmg`;
+
+// The list Mac copies read to hear about a new version.
+function macList(dmg) {
+  const data = fs.readFileSync(dmg);
+  const sha512 = crypto.createHash('sha512').update(data).digest('base64');
+  return [`version: ${version}`, 'files:', `  - url: ${path.basename(dmg)}`, `    sha512: ${sha512}`, `    size: ${data.length}`,
+    `path: ${path.basename(dmg)}`, `sha512: ${sha512}`, `releaseDate: '${new Date().toISOString()}'`, ''].join('\n');
+}
+
+// What the release page shows for each file, so nobody has to guess which one is for them.
+function label(name) {
+  if (name === WINDOWS) return `Windows: ${name}`;
+  if (name === MAC) return `Mac: ${name}`;
+  return `For automatic updates, not a download: ${name}`;
+}
+
+// The first thing on the release page.
+function downloads(mac) {
+  const link = name => `[**${name}**](https://github.com/${owner}/${repo}/releases/download/${tag}/${name})`;
+  return ['| Your computer | Download |', '| --- | --- |', `| **Windows** 10 or 11 | ${link(WINDOWS)} |`,
+    ...(mac ? [`| **Mac** with Apple or Intel chip, macOS 13 or newer | ${link(MAC)} |`] : []), ''].join('\n');
+}
+
 let TOKEN = '';
 
 async function main() {
@@ -87,18 +115,32 @@ async function main() {
   if (!has('--no-build')) {
     log('\nBuilding the installer...');
     if (!DRY) {
-      const r = spawnSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['electron-builder', '--win', 'nsis', '--publish', 'never'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
+      const r = spawnSync('npm', ['run', 'dist'], { cwd: ROOT, stdio: 'inherit', shell: true });
       if (r.status !== 0) fail('The build failed.');
     }
   }
 
   const dist = path.join(ROOT, 'dist');
-  const exe = `Beam-Remote-Setup-${version}.exe`;
-  const files = [exe, `${exe}.blockmap`, 'latest.yml'].map(n => path.join(dist, n));
+  const files = [WINDOWS, `${WINDOWS}.blockmap`, 'latest.yml'].map(n => path.join(dist, n));
   for (const f of files) if (!fs.existsSync(f) && !DRY) fail(`Missing ${path.relative(ROOT, f)}. Build first (npm run release without --no-build).`);
   if (!DRY) {
     const yml = fs.readFileSync(files[2], 'utf8');
-    if (!yml.includes(`version: ${version}`) || !yml.includes(exe)) fail('dist/latest.yml does not match this version. Build again.');
+    if (!yml.includes(`version: ${version}`) || !yml.includes(WINDOWS)) fail('dist/latest.yml does not match this version. Build again.');
+  }
+
+  // A false alarm would delete the installer on people's PCs and stop their updates, so better to know before.
+  const defender = path.join(process.env.ProgramFiles || '', 'Windows Defender', 'MpCmdRun.exe');
+  if (fs.existsSync(defender) && fs.existsSync(files[0])) {
+    const scan = spawnSync(defender, ['-Scan', '-ScanType', '3', '-File', files[0], '-DisableRemediation'], { encoding: 'utf8' });
+    if (scan.status === 2) fail(`Windows Security takes the installer for a threat, so it isn't published:\n${scan.stdout}`);
+    log(scan.status === 0 ? 'Windows Security finds nothing wrong with the installer.' : 'Windows Security could not check the installer.');
+  }
+
+  if (arg('mac')) {
+    const dmg = path.join(path.resolve(arg('mac')), MAC), list = path.join(dist, 'latest-mac.yml');
+    if (!fs.existsSync(dmg)) fail(`Missing ${dmg}. Download the .dmg of this version from the "Mac app" run.`);
+    if (!DRY) fs.writeFileSync(list, macList(dmg));
+    files.push(dmg, list);
   }
 
   TOKEN = token();
@@ -111,32 +153,36 @@ async function main() {
   let notes = `Beam Remote ${version}`;
   const nf = arg('notes-file');
   if (nf) notes = fs.readFileSync(path.resolve(nf), 'utf8');
+  notes = `${downloads(!!arg('mac'))}\n${notes}`;
 
-  let rel = await request('GET', `${api}/releases/tags/${tag}`);
-  if (rel.status === 404) {
-    log(`\nCreating release ${tag}...`);
-    if (DRY) { log('(dry run: stopping here)'); return; }
-    rel = await request('POST', `${api}/releases`, {
-      body: { tag_name: tag, target_commitish: repoInfo.json.default_branch, name: `Beam Remote ${version}`, body: notes, draft: false, prerelease: false, make_latest: 'true' },
-    });
-    if (rel.status === 422 && /empty/i.test(rel.text)) fail('The repository is empty. Push at least one commit first; GitHub attaches releases to a commit.');
-    if (rel.status !== 201) fail(`Creating the release failed (${rel.status}): ${(rel.json && rel.json.message) || rel.text.slice(0, 200)}`);
-  } else if (rel.status === 200) {
-    log(`\nRelease ${tag} exists; replacing its files.`);
-    if (DRY) { log('(dry run: stopping here)'); return; }
-  } else fail(`Looking up the release failed (${rel.status}).`);
+  // The page stays a draft until every file is there: people and installed copies only see it when it's complete.
+  const found = await request('GET', `${api}/releases/tags/${tag}`);
+  if (found.status !== 200 && found.status !== 404) fail(`Looking up the release failed (${found.status}).`);
+  let release = found.status === 200 ? found.json : ((await request('GET', `${api}/releases?per_page=10`)).json || []).find(r => r.draft && r.tag_name === tag);
+  log(release ? `\nRelease ${tag} exists; replacing its files.` : `\nPreparing release ${tag}...`);
+  if (DRY) { log('(dry run: stopping here)'); return; }
+  if (!release) {
+    const made = await request('POST', `${api}/releases`, { body: { tag_name: tag, target_commitish: repoInfo.json.default_branch, name: `Beam Remote ${version}`, body: notes, draft: true } });
+    if (made.status !== 201) fail(`Creating the release failed (${made.status}): ${(made.json && made.json.message) || made.text.slice(0, 200)}`);
+    release = made.json;
+  }
 
-  const release = rel.json;
   for (const f of files) {
     const name = path.basename(f);
     const old = (release.assets || []).find(a => a.name === name);
     if (old) await request('DELETE', `${api}/releases/assets/${old.id}`);
     process.stdout.write(`Uploading ${name} (${(fs.statSync(f).size / 1048576).toFixed(1)} MB)`);
-    const up = await request('POST', `https://uploads.github.com/repos/${owner}/${repo}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`, { file: f });
+    const up = await request('POST', `https://uploads.github.com/repos/${owner}/${repo}/releases/${release.id}/assets?name=${encodeURIComponent(name)}&label=${encodeURIComponent(label(name))}`, { file: f });
     if (up.status !== 201) fail(`Upload of ${name} failed (${up.status}): ${(up.json && up.json.message) || up.text.slice(0, 200)}`);
+  }
+  if (release.draft) {
+    const done = await request('PATCH', `${api}/releases/${release.id}`, { body: { draft: false, prerelease: false, make_latest: 'true', body: notes } });
+    if (done.status !== 200) fail(`Every file is uploaded, but publishing failed (${done.status}): ${(done.json && done.json.message) || done.text.slice(0, 200)}`);
+    release = done.json;
   }
   log(`\nPublished: ${release.html_url}`);
   log('Installed copies pick it up within a few hours (or at once with "Check now").');
 }
 
-main().catch(e => fail(e.stack || String(e)));
+if (require.main === module) main().catch(e => fail(e.stack || String(e)));
+else module.exports = { macList, label, downloads };

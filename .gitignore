@@ -1,5 +1,8 @@
 node_modules/
 dist/
+mac-check/
+installer/beam-setup.exe
+installer/mac-window*.png
 *.log
 
 # Activation server signing key: never commit

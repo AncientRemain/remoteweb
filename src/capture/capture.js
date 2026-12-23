@@ -43,7 +43,7 @@ async function getMedia() {
   if (media && media.getVideoTracks()[0]?.readyState === 'live') return media;
   if (mediaPromise) return mediaPromise;
   mediaPromise = (async () => {
-    // Picture only: sound comes from the beam-audio helper (see the sound section below).
+    // Picture only: sound comes on its own (see the sound section below).
     const stream = await navigator.mediaDevices.getDisplayMedia({ video: videoConstraints(), audio: false });
     const vt = stream.getVideoTracks()[0];
     vt.contentHint = settings.contentHint;
@@ -56,12 +56,14 @@ async function getMedia() {
     const s = vt.getSettings();
     log(`capturing ${s.width}x${s.height} @ ${s.frameRate} fps`);
     media = stream;
+    getMacSound();
     return stream;
   })();
   try { return await mediaPromise; } finally { mediaPromise = null; }
 }
 
 function stopMedia() {
+  stopMacSound();
   if (media) media.getTracks().forEach(t => t.stop());
   media = null;
 }
@@ -88,7 +90,10 @@ async function reacquire() {
 }
 
 async function applyCaptureSettings(prev) {
-  if (prev.audio !== settings.audio) attachAudio();
+  if (prev.audio !== settings.audio) {
+    attachAudio();
+    if (settings.audio === 'off') stopMacSound(); else getMacSound();
+  }
   if (!media) return;
   const vt = media.getVideoTracks()[0];
   if (vt && (prev.fps !== settings.fps || prev.resolution !== settings.resolution)) {
@@ -195,7 +200,53 @@ function encodeWsAudio(rate, data) {
   } catch (e) { log('audio encode', e.message); }
 }
 
-host.on('cap:pcm', ({ rate, data }) => {
+// Macs only hand sound over together with a picture, and macOS first asks about it on the Mac's screen. So sound is a
+// recording of its own that drops its picture: the stream never waits for the answer, and someone far away can give it
+// through the stream. The app says which kind of computer this is (cap:config).
+let soundWithPicture = false;
+let soundTrack = null;
+let soundAsked = false; // waiting for macOS
+async function getMacSound() {
+  if (!soundWithPicture || !media || soundTrack || soundAsked || settings.audio === 'off') return;
+  soundAsked = true;
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: 320 }, frameRate: { max: 1 } }, audio: true });
+    for (const t of stream.getVideoTracks()) t.stop();
+    const track = stream.getAudioTracks()[0];
+    if (track && media && settings.audio !== 'off') readSound(track);
+    else if (track) track.stop(); // nobody is watching any more
+  } catch (e) { log('no sound:', e.message); }
+  soundAsked = false;
+}
+function stopMacSound() {
+  if (soundTrack) soundTrack.stop();
+  soundTrack = null;
+}
+// The track, read as the same stereo chunks the helper sends.
+async function readSound(track) {
+  if (soundTrack) soundTrack.stop();
+  soundTrack = track;
+  try {
+    const reader = new MediaStreamTrackProcessor({ track }).readable.getReader(); // refuses a track that has already ended
+    for (;;) {
+      const { value: d, done } = await reader.read();
+      if (done) break;
+      if (track === soundTrack && settings.audio !== 'off') {
+        const n = d.numberOfFrames, left = new Float32Array(n), right = d.numberOfChannels > 1 ? new Float32Array(n) : left;
+        d.copyTo(left, { planeIndex: 0, format: 'f32-planar' });
+        if (right !== left) d.copyTo(right, { planeIndex: 1, format: 'f32-planar' });
+        const data = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) { data[i * 2] = left[i]; data[i * 2 + 1] = right[i]; }
+        onPcm({ rate: d.sampleRate, data });
+      }
+      d.close();
+    }
+  } catch (e) { log('sound stopped:', e.message); }
+  // Ended by the system (or never allowed): turning sound off and on asks for it again.
+  if (track === soundTrack) { soundTrack = null; log('the sound track ended'); }
+}
+
+function onPcm({ rate, data }) {
   snd.lastPcm = performance.now();
   for (let i = 0; i < data.length; i += 16) { const v = Math.abs(data[i]); if (v > snd.peak) snd.peak = v; }
   if (peers.size) {
@@ -203,7 +254,8 @@ host.on('cap:pcm', ({ rate, data }) => {
     if (snd.node) snd.node.port.postMessage(data);
   }
   if (wsClients.size) encodeWsAudio(rate, data);
-});
+}
+host.on('cap:pcm', onPcm);
 
 function audioStats() {
   const on = snd.lastPcm && performance.now() - snd.lastPcm < 1500;
@@ -652,6 +704,7 @@ host.on('cap:config', async data => {
   const prev = settings;
   settings = { ...settings, ...data.settings };
   if (data.ice) ice = data.ice;
+  soundWithPicture = !!data.soundWithPicture;
   if (prev.bitrateKbps !== settings.bitrateKbps || prev.fps !== settings.fps || prev.contentHint !== settings.contentHint
       || prev.codec !== settings.codec || prev.hardwareEncoding !== settings.hardwareEncoding) wsv.dirty = true;
   if (prev.bitrateKbps !== settings.bitrateKbps) wsv.scale = 1;

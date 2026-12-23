@@ -9,7 +9,14 @@ const https = require('https');
 const { spawn, execFile } = require('child_process');
 const EventEmitter = require('events');
 
-const CLOUDFLARED_URL = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe';
+const MAC = process.platform === 'darwin';
+// Cloudflare's own download for this computer: a program on Windows, a .tgz with it inside on a Mac.
+function cloudflaredFor(platform, arch) {
+  const base = 'https://github.com/cloudflare/cloudflared/releases/latest/download/';
+  return platform === 'darwin'
+    ? { url: `${base}cloudflared-darwin-${arch === 'arm64' ? 'arm64' : 'amd64'}.tgz`, file: 'cloudflared', tgz: true }
+    : { url: `${base}cloudflared-windows-amd64.exe`, file: 'cloudflared.exe', tgz: false };
+}
 const QUICK_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i;
 const ANY_RE = /https:\/\/[^\s"'<>`|]+/gi;
 const NOISE = /(github\.com|cloudflare\.com\/|developers\.cloudflare|ngrok\.com\/(docs|download|signup)|dashboard\.ngrok|tailscale\.com\/kb|go\.dev|golang\.org)/i;
@@ -56,7 +63,7 @@ function download(url, dest, onProgress, redirects = 0) {
 
 function which(name) {
   return new Promise(resolve => {
-    execFile('where.exe', [name], { windowsHide: true }, (err, stdout) => {
+    execFile(MAC ? '/usr/bin/which' : 'where.exe', [name], { windowsHide: true }, (err, stdout) => {
       if (err) return resolve(null);
       const first = String(stdout).split(/\r?\n/).find(l => l.trim());
       resolve(first ? first.trim() : null);
@@ -78,7 +85,7 @@ class Tunnel extends EventEmitter {
   set(patch) { this.status = { ...this.status, ...patch }; this.emit('status', this.status); }
 
   async findCloudflared() {
-    const candidates = [
+    const candidates = MAC ? [path.join(this.binDir, 'cloudflared'), '/opt/homebrew/bin/cloudflared', '/usr/local/bin/cloudflared'] : [
       path.join(this.binDir, 'cloudflared.exe'),
       path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'cloudflared', 'cloudflared.exe'),
       path.join(process.env.ProgramFiles || 'C:\\Program Files', 'cloudflared', 'cloudflared.exe'),
@@ -93,11 +100,17 @@ class Tunnel extends EventEmitter {
     if (found) return found;
     fs.mkdirSync(this.binDir, { recursive: true });
     this.set({ state: 'downloading', message: 'Downloading Cloudflare tunnel tool (about 40 MB, first time only)...', progress: 0 });
-    const dest = path.join(this.binDir, 'cloudflared.exe');
+    const tool = cloudflaredFor(process.platform, process.arch);
+    const dest = path.join(this.binDir, tool.file);
     let last = 0;
-    await download(CLOUDFLARED_URL, dest, p => {
+    await download(tool.url, tool.tgz ? `${dest}.tgz` : dest, p => {
       if (p - last > 0.02 || p === 1) { last = p; this.set({ progress: p }); }
     });
+    if (tool.tgz) {
+      await new Promise((resolve, reject) => execFile('/usr/bin/tar', ['-xzf', `${dest}.tgz`, '-C', this.binDir, 'cloudflared'], err => (err ? reject(new Error('The tunnel tool could not be unpacked.')) : resolve())));
+      fs.unlinkSync(`${dest}.tgz`);
+      fs.chmodSync(dest, 0o755);
+    }
     return dest;
   }
 
@@ -136,7 +149,10 @@ class Tunnel extends EventEmitter {
         throw new Error('Remote access method is set to "None".');
       }
       this.set({ state: 'starting', url: null, message: 'Starting the tunnel...', progress: 0 });
-      const proc = spawn(cmd, args, { shell, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      // Mac apps don't get the terminal's PATH: add the folders Homebrew and others install into. The
+      // command gets its own process group, so stopping it also stops whatever it started.
+      if (MAC && shell) env = { ...env, PATH: `${env.PATH || '/usr/bin:/bin:/usr/sbin:/sbin'}:/opt/homebrew/bin:/usr/local/bin` };
+      const proc = spawn(cmd, args, { shell, env, windowsHide: true, detached: MAC, stdio: ['ignore', 'pipe', 'pipe'] });
       this.proc = proc;
       const onData = buf => {
         const text = buf.toString();
@@ -190,11 +206,14 @@ class Tunnel extends EventEmitter {
     const p = this.proc;
     this.proc = null;
     if (p && p.pid) {
-      try { execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {}); } catch { /* ignore */ }
+      try {
+        if (MAC) process.kill(-p.pid, 'SIGTERM');
+        else execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {});
+      } catch { /* already gone */ }
       try { p.kill(); } catch { /* ignore */ }
     }
     if (!silent) this.set({ state: 'stopped', url: null, message: '', progress: 0 });
   }
 }
 
-module.exports = { Tunnel, findUrl, download };
+module.exports = { Tunnel, findUrl, download, cloudflaredFor };
