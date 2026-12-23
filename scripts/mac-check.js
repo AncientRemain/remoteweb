@@ -75,7 +75,8 @@ async function visitor() {
 
   // The page as a visitor sees it, off-screen and shaped like the screen, so the picture fills it exactly.
   const width = 1280, height = Math.round(width * area.height / area.width);
-  const page = new BrowserWindow({ width, height, useContentSize: true, show: false, webPreferences: { offscreen: true, backgroundThrottling: false } });
+  const page = new BrowserWindow({ width, height, useContentSize: true, show: false, webPreferences: { offscreen: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
+  page.webContents.setAudioMuted(true); // it listens, but what it plays would be streamed again
   const pageErrors = [];
   page.webContents.on('console-message', e => { if (e.level === 'error') pageErrors.push(e.message); });
   const js = code => page.webContents.executeJavaScript(code, true);
@@ -84,7 +85,7 @@ async function visitor() {
   async function connect(transport) {
     await page.loadURL(`http://127.0.0.1:${PORT}/`);
     await js(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${JSON.stringify(process.env.BEAM_CHECK_PASSWORD)}, remember: true }) }).then(r => r.ok)`);
-    const prefs = { transport, client: { sound: false, stats: 'off', lowAway: false, autoQuality: false, pauseHidden: false, pauseIdle: 0, ctrlAsCmd: true } };
+    const prefs = { transport, client: { stats: 'off', lowAway: false, autoQuality: false, pauseHidden: false, pauseIdle: 0, ctrlAsCmd: true } };
     const loaded = new Promise(r => page.webContents.once('did-finish-load', r));
     await js(`localStorage.setItem('beam.debug', '1'); localStorage.setItem('beam.prefs.v1', ${JSON.stringify(JSON.stringify(prefs))}); location.reload(); true`);
     await loaded;
@@ -205,12 +206,13 @@ async function visitor() {
   target.showInactive(); target.focus();
   await there(`(() => { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.3; o.connect(g).connect(c.destination); o.start(); return true; })()`);
   await comes('the sound reaches the app', () => js('[beamDebug.hostStats.audio, beamDebug.hostStats.audioLevel]'), ([state, level]) => state === 'on' && level > 0.05, 15000);
-  const energy = () => js(`beamDebug.pc.getStats().then(r => { let e = 0; r.forEach(s => { if (s.type === 'inbound-rtp' && s.kind === 'audio') e = s.totalAudioEnergy; }); return e; })`);
-  const before = await energy();
-  await comes('and the visitor', energy, e => e > before + 0.001, 15000);
+  const heard = () => js(`beamDebug.pc.getStats().then(r => { let e = 0; r.forEach(s => { if (s.type === 'inbound-rtp' && s.kind === 'audio') e = s.audioLevel; }); return e; })`);
+  await comes('and the visitor hears it', heard, level => level > 0.05, 15000);
   photo('sound');
   await paint(MAGENTA);
   check('the picture goes on with sound', await shows(MAGENTA), await colourAt(450, 60));
+  const loudest = () => js(`(S => { if (!S.mix) return 0; S.ear = S.ear || S.actx.createAnalyser(); S.mix.connect(S.ear); const d = new Float32Array(2048); S.ear.getFloatTimeDomainData(d); return Math.max(...d); })(beamDebug)`);
+  if (check('the next visitor connects', await connect('websocket'))) await comes('and has sound right away', loudest, level => level > 0.05, 15000);
   check('no errors on the page', !pageErrors.length, pageErrors.slice(0, 5));
   app.exit(failed ? 1 : 0);
 }
