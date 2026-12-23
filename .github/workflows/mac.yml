@@ -14,7 +14,7 @@ permissions:
 jobs:
   look:
     name: Installer window
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -60,7 +60,8 @@ jobs:
 
   build:
     name: Build and try
-    runs-on: macos-15
+    # An Intel Mac, because there is often a long queue for the ones with an Apple chip. The app is for both.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -95,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-15, macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

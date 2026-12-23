@@ -322,10 +322,11 @@ namespace BeamRemoteSetup
         // Always a folder of its own, because removing the app removes the whole folder.
         string Own(string picked)
         {
-            bool own = string.Equals(Path.GetFileName(picked), o.Name, StringComparison.OrdinalIgnoreCase)
-                && (!Directory.Exists(picked) || !Directory.EnumerateFileSystemEntries(picked).Any() || File.Exists(Path.Combine(picked, o.Name + ".exe")));
-            return own ? picked : Path.Combine(picked, o.Name);
+            string dir = string.Equals(Path.GetFileName(picked), o.Name, StringComparison.OrdinalIgnoreCase) ? picked : Path.Combine(picked, o.Name);
+            while (HasOtherFiles(dir)) dir = Path.Combine(dir, o.Name);
+            return dir;
         }
+        bool HasOtherFiles(string dir) { return Directory.Exists(dir) && !File.Exists(Path.Combine(dir, o.Name + ".exe")) && Directory.EnumerateFileSystemEntries(dir).Any(); }
 
         // Why it can't go into this folder, or null.
         string Problem()
