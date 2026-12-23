@@ -43,18 +43,8 @@ async function getMedia() {
   if (media && media.getVideoTracks()[0]?.readyState === 'live') return media;
   if (mediaPromise) return mediaPromise;
   mediaPromise = (async () => {
-    // Picture only on Windows: sound comes from the beam-audio helper (see the sound section below).
-    // A Mac hands its sound over together with the picture.
-    const withSound = soundWithPicture && settings.audio !== 'off';
-    const grab = audio => navigator.mediaDevices.getDisplayMedia({ video: videoConstraints(), audio });
-    let stream;
-    try { stream = await grab(withSound); } catch (e) {
-      if (!withSound) throw e;
-      log('no sound with the picture, picture only:', e.message);
-      stream = await grab(false);
-    }
-    const sound = stream.getAudioTracks()[0];
-    if (sound) { stream.removeTrack(sound); readSound(sound); }
+    // Picture only: sound comes on its own (see the sound section below).
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: videoConstraints(), audio: false });
     const vt = stream.getVideoTracks()[0];
     vt.contentHint = settings.contentHint;
     vt.addEventListener('ended', () => {
@@ -66,13 +56,14 @@ async function getMedia() {
     const s = vt.getSettings();
     log(`capturing ${s.width}x${s.height} @ ${s.frameRate} fps`);
     media = stream;
+    getMacSound();
     return stream;
   })();
   try { return await mediaPromise; } finally { mediaPromise = null; }
 }
 
 function stopMedia() {
-  if (soundTrack) { soundTrack.stop(); soundTrack = null; }
+  stopMacSound();
   if (media) media.getTracks().forEach(t => t.stop());
   media = null;
 }
@@ -99,8 +90,10 @@ async function reacquire() {
 }
 
 async function applyCaptureSettings(prev) {
-  if (prev.audio !== settings.audio) attachAudio();
-  if (soundWithPicture && media && prev.audio === 'off' && settings.audio !== 'off' && !soundTrack) return reacquire(); // sound turned on: ask for it with the picture
+  if (prev.audio !== settings.audio) {
+    attachAudio();
+    if (settings.audio === 'off') stopMacSound(); else getMacSound();
+  }
   if (!media) return;
   const vt = media.getVideoTracks()[0];
   if (vt && (prev.fps !== settings.fps || prev.resolution !== settings.resolution)) {
@@ -207,10 +200,29 @@ function encodeWsAudio(rate, data) {
   } catch (e) { log('audio encode', e.message); }
 }
 
-// Macs: the sound track that came with the picture, read as the same stereo chunks the helper sends.
-// The app says which kind of computer this is (cap:config).
+// Macs only hand sound over together with a picture, and macOS first asks about it on the Mac's screen. So sound is a
+// recording of its own that drops its picture: the stream never waits for the answer, and someone far away can give it
+// through the stream. The app says which kind of computer this is (cap:config).
 let soundWithPicture = false;
 let soundTrack = null;
+let soundAsked = false; // waiting for macOS
+async function getMacSound() {
+  if (!soundWithPicture || !media || soundTrack || soundAsked || settings.audio === 'off') return;
+  soundAsked = true;
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: 320 }, frameRate: { max: 1 } }, audio: true });
+    for (const t of stream.getVideoTracks()) t.stop();
+    const track = stream.getAudioTracks()[0];
+    if (track && media && settings.audio !== 'off') readSound(track);
+    else if (track) track.stop(); // nobody is watching any more
+  } catch (e) { log('no sound:', e.message); }
+  soundAsked = false;
+}
+function stopMacSound() {
+  if (soundTrack) soundTrack.stop();
+  soundTrack = null;
+}
+// The track, read as the same stereo chunks the helper sends.
 async function readSound(track) {
   if (soundTrack) soundTrack.stop();
   soundTrack = track;

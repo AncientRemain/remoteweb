@@ -5,7 +5,9 @@ Stream a Mac to any web browser with picture, sound, mouse and keyboard, the sam
 **Installing it on a Mac**
 1. Open the file and drag Beam Remote into Applications. Then open it from there.
 2. macOS says "Beam Remote" Not Opened, because Beam Remote has no paid Apple certificate. Click **Done**, not Move to Trash. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-3. Allow **Screen Recording** and **Accessibility** when the app asks. macOS asks about sound when the first device connects (sound needs macOS 14.2 or newer).
+3. Type your activation code, or press **Ask for access**. Then choose a password.
+4. Home shows two permissions the app needs, **Screen Recording** and **Accessibility**. Press **Open System Settings** for each and turn Beam Remote on, then quit and reopen it.
+5. When the first device connects, macOS asks about sound: click **Allow** (sound needs macOS 14.2 or newer).
 
 This is the first Mac version. Not on a Mac yet: restarting and sleeping from the stream page, game controllers, the privacy screen, muting the Mac's speakers, profiles that switch with the app in front, and updates that install by themselves (the app tells you when there's a new version).
 

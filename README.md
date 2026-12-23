@@ -23,7 +23,8 @@ Windows may say "Windows protected your PC" because the app isn't code-signed. C
 
 1. Open the file and drag **Beam Remote** onto **Applications**. Then open it from Applications.
 2. macOS stops it ("Beam Remote" Not Opened), because Beam Remote has no paid Apple certificate. Click **Done**, not Move to Trash. Then open **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway**. This is needed once per version.
-3. The app asks for two permissions: **Screen Recording** (to show the screen) and **Accessibility** (to use the mouse and keyboard). macOS asks about sound when the first device connects; sound needs macOS 14.2 or newer.
+3. After the first setup, Home shows two permissions the app needs: **Screen Recording** (to show the screen) and **Accessibility** (to use the mouse and keyboard). Press **Open System Settings** for each and turn Beam Remote on, then quit and reopen it.
+4. When the first device connects, macOS asks about sound: click **Allow**. Sound needs macOS 14.2 or newer.
 
 Newer versions of macOS ask about screen recording again about once a month. The Mac version is new, and these don't work on a Mac yet: restarting and sleeping from the stream page, game controllers, the privacy screen, muting the Mac's speakers, profiles that switch with the app in front, and updates that install by themselves (the app tells you when there's a new version).
 
@@ -85,7 +86,7 @@ On the owner's PC (the activation server) the Seller tab also lists **every acti
 
 ## Sound
 
-The app captures whatever the PC is playing with a small helper, `beam-audio.exe` (standard Windows WASAPI loopback, the same method OBS and Discord use). It works with stereo, 5.1/7.1 and "virtual surround" headsets, and folds everything to stereo. Choose "On, and mute this PC's speakers" if people at home shouldn't hear it. The Home page and the browser's stats show whether sound is flowing and how loud it is.
+On Windows, the app captures whatever the PC is playing with a small helper, `beam-audio.exe` (standard Windows WASAPI loopback, the same method OBS and Discord use). It works with stereo, 5.1/7.1 and "virtual surround" headsets, and folds everything to stereo. Choose "On, and mute this PC's speakers" if people at home shouldn't hear it. On a Mac, macOS records the sound itself, after asking once. The Home page and the browser's stats show whether sound is flowing and how loud it is.
 
 Picture and sound are sent as separate streams, so the browser never delays the picture to keep lip-sync. For remote control a responsive picture matters more.
 
