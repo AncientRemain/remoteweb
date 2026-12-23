@@ -1,6 +1,6 @@
 // Tries Beam Remote on a real Mac. GitHub's Macs run it for every Mac build (.github/workflows/mac.yml):
 //   node scripts/mac-check.js source        the app from source, used the way a visitor uses it: picture,
-//                                           mouse, keyboard, shortcuts, typing, copy and paste, remote access
+//                                           mouse, keyboard, shortcuts, typing, copy and paste, sound, remote access
 //   node scripts/mac-check.js app <path>    the finished app: signed, right processor, opens
 // It really moves the mouse and types, so don't run it on a Mac someone is using. The program it's
 // started from needs Screen Recording and Accessibility. Pictures and logs end up in mac-check/.
@@ -136,6 +136,22 @@ async function visitor() {
     photo('no-picture');
     return app.exit(1);
   }
+  // Sound: macOS asks about it on the Mac's own screen, and the visitor answers there, like someone far away would.
+  target.hide(); // the question can come up behind it
+  let allow;
+  const asked = await until(() => { allow = questionButton('Allow'); return allow; }, 15000);
+  photo('sound-asked');
+  if (check('macOS asks about sound', asked, asked ? undefined : questionButton.problem)) {
+    await sleep(1500); // it ignores a click that comes at once
+    await click(allow.x - spot.x, allow.y - spot.y);
+    check('the visitor can press Allow', await until(() => !questionButton('Allow'), 5000));
+  }
+  target.show(); app.focus({ steal: true }); target.focus();
+  await there(`(() => { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.3; o.connect(g).connect(c.destination); o.start(); return true; })()`);
+  await comes('the sound reaches the app', () => js('[beamDebug.hostStats.audio, beamDebug.hostStats.audioLevel]'), ([state, level]) => state === 'on' && level > 0.05, 15000);
+  const loudest = () => js(`(S => { if (!S.mix) return 0; S.ear = S.ear || S.actx.createAnalyser(); S.mix.connect(S.ear); const d = new Float32Array(2048); S.ear.getFloatTimeDomainData(d); return Math.max(...d); })(beamDebug)`);
+  await comes('and the visitor hears it', loudest, level => level > 0.05, 15000);
+
   photo('screen');
   check('it shows this screen, in the right place', await shows(MAGENTA), await colourAt(450, 60));
   await paint(GREEN);
@@ -183,6 +199,8 @@ async function visitor() {
   check('a direct connection works too', (await connect('webrtc')) && (await js('beamDebug.transport')) === 'webrtc', await js('beamDebug.transport'));
   await paint(MAGENTA);
   check('with a live picture', await shows(MAGENTA), await colourAt(450, 60));
+  const heard = () => js(`beamDebug.pc.getStats().then(r => { let level = 0; r.forEach(s => { if (s.type === 'inbound-rtp' && s.kind === 'audio') level = s.audioLevel; }); return level; })`);
+  await comes('with sound, without another question', heard, level => level > 0.05, 15000);
   const clicks = await there('seen.clicks');
   await click(170, 150);
   await comes('and clicks', () => there('seen.clicks'), n => n === clicks + 1);
@@ -192,27 +210,6 @@ async function visitor() {
   await sleep(1500); await paint(GREEN);
   check('Unfreeze brings the picture back', await shows(GREEN), await colourAt(450, 60));
 
-  // Sound: macOS asks about it on the Mac's own screen, and the visitor answers there, like someone far away would.
-  target.hide(); // the question can come up behind it
-  await js(`beamDebug.ws.send(JSON.stringify({ t: 'quality', changes: { audio: 'loopback' } })); true`);
-  let allow;
-  const asked = await until(() => { allow = questionButton('Allow'); return allow; }, 15000);
-  photo('sound-asked');
-  if (check('macOS asks about sound', asked, asked ? undefined : questionButton.problem)) {
-    await sleep(1500); // it ignores a click that comes at once
-    await click(allow.x - spot.x, allow.y - spot.y);
-    check('the visitor can press Allow', await until(() => !questionButton('Allow'), 5000));
-  }
-  target.showInactive(); target.focus();
-  await there(`(() => { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.3; o.connect(g).connect(c.destination); o.start(); return true; })()`);
-  await comes('the sound reaches the app', () => js('[beamDebug.hostStats.audio, beamDebug.hostStats.audioLevel]'), ([state, level]) => state === 'on' && level > 0.05, 15000);
-  const heard = () => js(`beamDebug.pc.getStats().then(r => { let e = 0; r.forEach(s => { if (s.type === 'inbound-rtp' && s.kind === 'audio') e = s.audioLevel; }); return e; })`);
-  await comes('and the visitor hears it', heard, level => level > 0.05, 15000);
-  photo('sound');
-  await paint(MAGENTA);
-  check('the picture goes on with sound', await shows(MAGENTA), await colourAt(450, 60));
-  const loudest = () => js(`(S => { if (!S.mix) return 0; S.ear = S.ear || S.actx.createAnalyser(); S.mix.connect(S.ear); const d = new Float32Array(2048); S.ear.getFloatTimeDomainData(d); return Math.max(...d); })(beamDebug)`);
-  if (check('the next visitor connects', await connect('websocket'))) await comes('and has sound right away', loudest, level => level > 0.05, 15000);
   check('no errors on the page', !pageErrors.length, pageErrors.slice(0, 5));
   app.exit(failed ? 1 : 0);
 }
@@ -221,7 +218,7 @@ async function visitor() {
 async function source() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beam-check-'));
   const password = crypto.randomBytes(18).toString('base64url');
-  const settings = { server: { port: PORT, bindAddress: '127.0.0.1' }, stream: { audio: 'off' }, app: { streaming: true, updates: 'off' }, network: { tunnel: 'none' } };
+  const settings = { server: { port: PORT, bindAddress: '127.0.0.1' }, app: { streaming: true, updates: 'off' }, network: { tunnel: 'none' } };
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(settings));
   const { Auth } = require('../src/main/auth');
   new Auth(dir, () => undefined).setPassword(password);

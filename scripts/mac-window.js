@@ -12,7 +12,7 @@ const out = path.resolve(given || path.join(__dirname, '..', 'installer', 'mac-w
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 660, height: 440, webPreferences: { offscreen: true } });
-  await win.loadFile(path.join(__dirname, '..', 'installer', 'mac-window.html'));
+  await win.loadFile(path.join(__dirname, '..', 'installer', 'mac-window.html'), { query: { version: require('../package.json').version } });
   const page = win.webContents.debugger;
   page.attach();
   for (const scale of [1, 2]) {
