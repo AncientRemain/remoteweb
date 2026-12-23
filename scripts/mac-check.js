@@ -30,6 +30,12 @@ async function until(fn, ms) {
   return false;
 }
 const photo = name => spawnSync('screencapture', ['-x', path.join(OUT, `${name}.png`)]); // the whole screen
+// The middle of a button of the question macOS has on the screen, if there is one.
+function questionButton(name) {
+  const r = spawnSync('osascript', ['-e', `tell application "System Events" to tell process "UserNotificationCenter" to get {position, size} of button "${name}" of window 1`], { encoding: 'utf8', timeout: 8000 });
+  const [x, y, w, h] = (r.stdout || '').split(',').map(Number);
+  return h ? { x: x + w / 2, y: y + h / 2 } : (questionButton.problem = (r.stderr || '').trim(), null);
+}
 const get = url => new Promise((resolve, reject) => {
   http.get(url, res => { let s = ''; res.on('data', d => { s += d; }); res.on('end', () => resolve(s)); }).on('error', reject);
 });
@@ -117,9 +123,9 @@ async function visitor() {
   const SHIFT = ['ShiftLeft', 'Shift', { shiftKey: true }], CTRL = ['ControlLeft', 'Control', { ctrlKey: true }];
   const value = () => there('text.value');
   // A cloud Mac can be slow, so each result gets up to 3 seconds to arrive.
-  async function comes(what, read, right) {
+  async function comes(what, read, right, ms = 3000) {
     let got;
-    const ok = await until(async () => { got = await read(); return right(got); }, 3000);
+    const ok = await until(async () => { got = await read(); return right(got); }, ms);
     return check(what, ok, got);
   }
 
@@ -185,13 +191,26 @@ async function visitor() {
   await sleep(1500); await paint(GREEN);
   check('Unfreeze brings the picture back', await shows(GREEN), await colourAt(450, 60));
 
-  // Sound needs its own permission, which nobody can give here. Asking for it must not break the rest.
+  // Sound: macOS asks about it on the Mac's own screen, and the visitor answers there, like someone far away would.
+  target.hide(); // the question can come up behind it
   await js(`beamDebug.ws.send(JSON.stringify({ t: 'quality', changes: { audio: 'loopback' } })); true`);
-  await sleep(8000);
+  let allow;
+  const asked = await until(() => { allow = questionButton('Allow'); return allow; }, 15000);
   photo('sound-asked');
-  console.log('INFO  sound:', await js('beamDebug.hostStats && beamDebug.hostStats.audio'));
+  if (check('macOS asks about sound', asked, asked ? undefined : questionButton.problem)) {
+    await sleep(1500); // it ignores a click that comes at once
+    await click(allow.x - spot.x, allow.y - spot.y);
+    check('the visitor can press Allow', await until(() => !questionButton('Allow'), 5000));
+  }
+  target.showInactive(); target.focus();
+  await there(`(() => { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.3; o.connect(g).connect(c.destination); o.start(); return true; })()`);
+  await comes('the sound reaches the app', () => js('[beamDebug.hostStats.audio, beamDebug.hostStats.audioLevel]'), ([state, level]) => state === 'on' && level > 0.05, 15000);
+  const energy = () => js(`beamDebug.pc.getStats().then(r => { let e = 0; r.forEach(s => { if (s.type === 'inbound-rtp' && s.kind === 'audio') e = s.totalAudioEnergy; }); return e; })`);
+  const before = await energy();
+  await comes('and the visitor', energy, e => e > before + 0.001, 15000);
+  photo('sound');
   await paint(MAGENTA);
-  check('the picture goes on after asking for sound', await shows(MAGENTA), await colourAt(450, 60));
+  check('the picture goes on with sound', await shows(MAGENTA), await colourAt(450, 60));
   check('no errors on the page', !pageErrors.length, pageErrors.slice(0, 5));
   app.exit(failed ? 1 : 0);
 }

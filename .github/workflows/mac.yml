@@ -1,103 +1,30 @@
-# Builds the Mac app on GitHub's Macs, because a Mac app can only be made on a Mac, and tries it there
-# (scripts/mac-check.js). Nothing is published: the .dmg and pictures of the tests can be downloaded from the
-# run's page for two weeks. Publish it with: npm run release -- --mac=<folder with the .dmg>
-name: Mac app
-
+# Only for finding out how sound can be tried on GitHub's Macs. The real workflow comes back after that.
+name: Mac sound
 on:
-  workflow_dispatch:
   push:
     branches: [mac]
-
 permissions:
   contents: read
-
 jobs:
-  # An Intel Mac, because there is often a long queue for the ones with an Apple chip. The app it builds is for both.
-  build:
-    name: Build
+  sound:
+    name: Sound
     runs-on: macos-15-intel
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: npm run dist:mac
-      - uses: actions/upload-artifact@v7
-        with:
-          name: beam-remote-mac
-          path: dist/*.dmg
-          retention-days: 14
-
-  # Streams the Mac to a browser and uses the mouse, the keyboard and the clipboard from there.
-  stream:
-    name: Stream from this Mac (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15-intel, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: npm test
-      - run: node scripts/mac-check.js source
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: check-stream-${{ matrix.os }}
-          path: mac-check/
-          retention-days: 14
-
-  # On other Macs, because the app isn't signed with a paid Apple account: it has to open there too.
-  open:
-    name: Open on another Mac (${{ matrix.os }})
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15-intel, macos-15]
-    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@v8
-        with:
-          name: beam-remote-mac
-          path: download
-      - name: Install it from the .dmg
+      - run: npm ci
+      - run: system_profiler SPAudioDataType
+      - name: A sound output to listen to
         run: |
-          mkdir -p mac-check
-          hdiutil attach download/*.dmg -noautoopen
-          open "/Volumes/Beam Remote for Mac"; sleep 4
-          screencapture -x mac-check/installer-window.png
-          ls -la "/Volumes/Beam Remote for Mac"
-          ditto "/Volumes/Beam Remote for Mac/Beam Remote.app" "/Applications/Beam Remote.app"
-          osascript -e 'tell application "Finder" to close every window' || true
-          hdiutil detach "/Volumes/Beam Remote for Mac" -force
-          lipo -archs "/Applications/Beam Remote.app/Contents/MacOS/Beam Remote"
-      - name: Try the finished app
-        run: node scripts/mac-check.js app "/Applications/Beam Remote.app"
-      # "open" waits until someone answers macOS's question, so it runs on the side.
-      - name: Open it like a download, to see what macOS says
-        if: always()
-        run: |
-          xattr -rw com.apple.quarantine "0083;65a00000;Safari;" "/Applications/Beam Remote.app"
-          open "/Applications/Beam Remote.app" & sleep 60
-          screencapture -x mac-check/opened-like-a-download.png
-          kill %1 2> /dev/null || true
+          system_profiler SPAudioDataType | grep -q "Default Output Device: Yes" || { brew install --cask blackhole-2ch; sudo killall coreaudiod; sleep 5; }
+          system_profiler SPAudioDataType
+      - run: node scripts/mac-check.js source
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: check-app-${{ matrix.os }}
+          name: sound
           path: mac-check/
           retention-days: 14
