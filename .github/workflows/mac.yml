@@ -35,7 +35,7 @@ jobs:
           plutil -insert CFBundlePackageType -string APPL "$APP/Info.plist"
           for look in dark dark-bare light-bare; do
             npx electron scripts/mac-window.js $look
-            npx electron-builder --mac dmg --prepackaged "stand-in/Beam Remote.app" -c.dmg.title="Beam $look" -c.artifactName=$look.dmg --publish never
+            npx electron-builder --mac dmg --prepackaged "stand-in/Beam Remote.app" -c.dmg.title="Beam $look" -c.mac.artifactName=$look.dmg --publish never
           done
           cp installer/mac-window@2x.png mac-check/background.png
           for mode in Light Dark; do
